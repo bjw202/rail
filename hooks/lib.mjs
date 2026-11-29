@@ -1,6 +1,6 @@
 // 두 가드 훅이 함께 쓰는 도우미: 표준 입력 JSON 읽기와 git 호출. 내장 모듈만 쓴다.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -52,23 +52,11 @@ export function toRepoRel(root, cwd, p) {
 }
 
 // 잠글 시험 경로인가: tests/**, test/**, fixtures/**(사람이 넣은 시험지), **/__tests__/**, **/*.test.*, **/*.spec.*
-// rail.mjs 의 시험 기준선(test-baseline.json)도 같은 규칙으로 시험 파일을 고른다.
 export function isTestPath(rel) {
   const parts = rel.split('/')
   if (parts[0] === 'tests' || parts[0] === 'test' || parts[0] === 'fixtures') return true
   if (parts.includes('__tests__')) return true
   return /\.(test|spec)\./.test(parts[parts.length - 1] ?? '')
-}
-
-// 시험 step 이 끝날 때 rail.mjs 가 찍은 시험 파일 목록. 없거나 깨졌으면 빈 목록.
-export const BASELINE = '.rail/test-baseline.json'
-export function baselineFiles(root) {
-  try {
-    const files = JSON.parse(readFileSync(path.join(root, BASELINE), 'utf8')).files
-    return files && typeof files === 'object' ? Object.keys(files) : []
-  } catch {
-    return []
-  }
 }
 
 // rail.mjs: 설치된 레포에서는 .rail/hooks 옆의 .rail/bin, 레일 저장소 안에서는 hooks 옆의 scripts.

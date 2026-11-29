@@ -120,7 +120,7 @@ export function workName(step, role, spec, given) {
 
 export function cmdWorker({ pos, flags }) {
   const [verb, ...steps] = pos
-  const usage = '사용법: worker start <step> [<step> ...] --agent claude|codex --role <feature|check|fix|test|impl|review|final-review|rehearsal|stale> [--spec-file <path>] [--name "<일 이름>"] [--leader <term_...>]\n       worker done <step> [<step> ...] [--note "<한 줄>"] [--result ok|fail] [--force]'
+  const usage = '사용법: worker start <step> [<step> ...] --agent claude|codex --role <feature|check|fix|final-review|rehearsal|stale> [--spec-file <path>] [--name "<일 이름>"] [--leader <term_...>]\n       worker done <step> [<step> ...] [--note "<한 줄>"] [--result ok|fail] [--force]'
   if (!['start', 'done'].includes(verb) || !steps.length) fail(usage, 2)
   if (steps.some((s) => !/^M\d+-[\w-]+$/.test(s) && !(verb === 'done' && /^D-\d+:[\w-]+$/.test(s)))) fail(`step 이름은 M6-2a 꼴입니다(시제품 작업자 닫기는 D-09:p1 꼴): ${steps.join(' ')}`, 2)
   return verb === 'start' ? workerStart(steps, flags, usage) : workerDone(steps, flags)

@@ -122,8 +122,8 @@ describe('② 덜어내기: 단계 순서 검사 하나, 시험 먼저 창 없�
     assert.ok(events(root).some((e) => e.event === 'gate_passed' && e.target === 'step-done'))
   })
 
-  test('시험 먼저 창이 없다: status 에 test_window 가 없고, 시험 step 중 새 시험이 실패해도 마무리 검사가 붙잡는다', () => {
-    const root = repo({ rows: ['| M0-1 | 시험 | 시험 쓰기 | tests/** | 없음 | 정해진 까닭으로 실패 | |', '| M0-2 | 구현 | 만들기 | src/** | M0-1 | 통과 | |'] })
+  test('시험 먼저 창이 없다: status 에 test_window 가 없고, step 중 새 시험이 실패해도 마무리 검사가 붙잡는다', () => {
+    const root = repo({ rows: ['| M0-1 | 기능 | 시험 쓰기 | tests/** | 없음 | 정해진 까닭으로 실패 | |'] })
     git(root, 'init', '-q')
     git(root, 'config', 'user.email', 'rail@example.com')
     git(root, 'config', 'user.name', 'rail')
@@ -135,10 +135,6 @@ describe('② 덜어내기: 단계 순서 검사 하나, 시험 먼저 창 없�
     const r = runHook('stop-check.mjs', { hook_event_name: 'Stop', cwd: root, stop_hook_active: false }, { RAIL_STOP_CHECK_CMD: 'node --test' })
     assert.equal(r.code, 2, r.stderr)
     assert.doesNotMatch(r.stderr, /예정된 실패/)
-    ok(run(root, ['step-done', 'M0-1', '--note', '시험 씀']))
-    const b = JSON.parse(readFileSync(path.join(root, '.rail/test-baseline.json'), 'utf8'))
-    assert.deepEqual(Object.keys(b.files), ['tests/new.test.mjs'], '시험 step 이 끝나면 새 시험은 그대로 잠근다')
-    for (const k of ['start', 'starts', 'changed', 'changed_by']) assert.equal(k in b, false, k)
   })
 })
 

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BASELINE, WIN, childEnv } from '../../hooks/lib.mjs'
+import { WIN, childEnv } from '../../hooks/lib.mjs'
 
 // 저장소는 RAIL_ROOT, 없으면 이 파일(<저장소>/.rail/bin/lib/core.mjs)에서 세 단계 위다. 레일 명령은 저장소 맨 위에서 부른다.
 export const ROOT = path.resolve(process.env.RAIL_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..'))
@@ -19,7 +19,6 @@ export const F = {
   config: path.join(ROOT, '.rail/config.json'),
   installed: path.join(ROOT, '.rail/installed.json'),
   railDoc: path.join(ROOT, 'docs/RAIL.md'),
-  baseline: path.join(ROOT, BASELINE),
   rehearsal: path.join(ROOT, '.rail/rehearsal'),
   check: path.join(ROOT, '.rail/check')
 }

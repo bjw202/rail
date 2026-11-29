@@ -2,8 +2,6 @@
 // 열린 질문 바꿔 묻기(ask --replace), 장면 답 한 번에 받기(ask --scene, answer 가 판정과 본 것을 가름),
 // 사람 답을 기다리는 동안의 마무리 검사, 시각만 다른 실패는 같은 지문.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, test } from 'node:test'
 import { denied, events, git, makeRepo, put, rail, runHook, state, tmp } from './helpers.mjs'
 
@@ -28,7 +26,6 @@ function railRoot(table, { withGit = false } = {}) {
   return root
 }
 const ok = (r) => assert.equal(r.code, 0, r.err)
-const baseline = (root) => JSON.parse(readFileSync(path.join(root, '.rail/test-baseline.json'), 'utf8'))
 
 describe('독립된 step 동시 진행', () => {
   test('기다리는 step 이 같은 두 step 은 동시에 시작하고, status 가 둘 다 보여 주며, 칸이 빈 뒤 step 은 둘 다 기다린다', () => {

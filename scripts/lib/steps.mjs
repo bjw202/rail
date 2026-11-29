@@ -1,12 +1,10 @@
 // step-start, step-done 명령.
-import { BASELINE } from '../../hooks/lib.mjs'
-import { readBaseline, testFileHashes, writeBaseline } from './baseline.mjs'
 import { autonomyOn } from './config.mjs'
-import { fail, gitIn, isGitTop, now, out, today } from './core.mjs'
+import { fail, gitIn, isGitTop, out, today } from './core.mjs'
 import { stepGate } from './gates.mjs'
 import { partOff } from './parts.mjs'
 import { featureProblems } from './check.mjs'
-import { activeRows, inScope, isActive, isFeatureRole, isTestRole, readPlan, writeStatus } from './plan.mjs'
+import { activeRows, isActive, isFeatureRole, readPlan, writeStatus } from './plan.mjs'
 import { deviceProblems } from './scene.mjs'
 import { appendLog, readEvents, saveState } from './state.mjs'
 import { leftWorktrees } from './worktree.mjs'
@@ -53,36 +51,9 @@ export function cmdStepDone({ pos, flags }) {
   const text = `✅ 끝(${today()}) ${note}${commit ? ` · 커밋 ${commit.slice(0, 7)}` : ''}`
   writeStatus(plan, row, text)
   const data = { step: stepId, role: row.role, note, commit: commit ?? null }
-  let extra = ''
-  if (isTestRole(row)) {
-    // 시험 step 이 끝나면 지금의 시험 파일을 기준선에 찍어 커밋 전이어도 잠근다.
-    // 아직 도는 다른 시험 step 의 "고쳐도 되는 파일" 안의 것은 그 step 이 끝날 때 잠근다(앞 기준선 값을 둔다).
-    const now_ = testFileHashes()
-    const base = readBaseline()
-    const others = readPlan(st.milestone).rows.filter((r) => r.step !== stepId && isTestRole(r) && isActive(r.status) && r.files.length)
-    const mine = (f) => row.files.length && inScope([f], row).length > 0
-    const files = {}
-    for (const [f, h] of Object.entries(now_)) {
-      if (mine(f) || !others.some((r) => inScope([f], r).length)) files[f] = h
-      else if (base?.files?.[f]) files[f] = base.files[f]
-    }
-    writeBaseline({ made_by: 'rail.mjs step-done', at: now(), milestone: st.milestone, step: stepId, files })
-    data.baseline = Object.keys(files).length
-    extra = `\n[시험 기준선] 시험 파일 ${data.baseline}개를 ${BASELINE} 에 찍었습니다. 이제 커밋 전이어도 잠깁니다.`
-  } else {
-    const base = readBaseline()?.files
-    if (base) {
-      const cur = testFileHashes()
-      const changed = Object.keys(base).filter((f) => cur[f] !== base[f])
-      if (changed.length) {
-        data.tests_changed = changed
-        extra = `\n[경고] 기준선 뒤에 바뀌거나 사라진 시험 파일: ${changed.join(', ')}`
-      }
-    }
-  }
   // 동시에 도는 step 이 남아 있으면 st.step 은 그중 하나를 가리킨다.
   if (!st.step || st.step === stepId) st.step = activeRows(readPlan(st.milestone), { ...st, step: null })[0]?.step ?? null
   saveState(st)
   appendLog('step_done', st, data)
-  out(`[step] ${stepId} 끝. 상태 칸: ${text}${extra}`)
+  out(`[step] ${stepId} 끝. 상태 칸: ${text}`)
 }

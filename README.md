@@ -180,7 +180,7 @@ cd C:\projects\my-app; rail-install
 - **바뀌는 것:** `.rail/bin/`, `.rail/hooks/`, `.claude/skills/rail*/` 의 레일 파일, 레일 틀 다섯 개(`.rail/plan/`·`trial/`·`check/` 둘·`proto/` 의 `template.md`)와 사용법 `docs/RAIL.md`, `.claude/settings.json` 의 레일 훅 줄, `.rail/installed.json`. 지난 판에만 있던 레일 파일은 지웁니다(설치 목록에 있던 것만 지우므로 `.rail/bin/` 에 직접 둔 비용 명령 같은 파일은 남습니다).
 - **안 바뀌는 것:** `.rail/config.json`, `CLAUDE.md`, 상태와 기록, 기획서와 step 표. 레일 틀과 `docs/RAIL.md` 는 레일이 쓰는 글이라 고쳐 두어도 새 판으로 덮입니다. 프로젝트 규칙은 `CLAUDE.md` 에 둡니다.
 - 다시 돌렸는데 바뀐 것이 없으면 "바뀐 파일 없음"이 나옵니다. 두 번 돌려도 훅이 두 번 들어가지 않습니다.
-- 이미 레일을 쓰는 레포(`.rail/installed.json` 이나 `.rail/state.json` 이 있는 레포)에 커밋 안 된 변경이 있거나 작업자가 도는 중이면, 업데이트하지 않고 까닭을 보여 줍니다. 커밋 안 된 변경에는 새 파일도 들고, 레일 기록(`.rail/state.json`, `.rail/log.jsonl`, `.rail/test-baseline.json`)과 step 표 폴더(`docs/plan/`)는 뺍니다. 먼저 커밋하거나 작업자가 끝나기를 기다린 뒤 다시 칩니다. 그 상태를 알고도 꼭 지금 바꿔야 할 때만(예: 레일 고장 때문에 작업자를 닫을 수 없을 때) `rail-install --force` 를 씁니다.
+- 이미 레일을 쓰는 레포(`.rail/installed.json` 이나 `.rail/state.json` 이 있는 레포)에 커밋 안 된 변경이 있거나 작업자가 도는 중이면, 업데이트하지 않고 까닭을 보여 줍니다. 커밋 안 된 변경에는 새 파일도 들고, 레일 기록(`.rail/state.json`, `.rail/log.jsonl`)과 step 표 폴더(`docs/plan/`)는 뺍니다. 먼저 커밋하거나 작업자가 끝나기를 기다린 뒤 다시 칩니다. 그 상태를 알고도 꼭 지금 바꿔야 할 때만(예: 레일 고장 때문에 작업자를 닫을 수 없을 때) `rail-install --force` 를 씁니다.
 - `.claude/settings.json` 이 깨져 있으면(주석, 끝 쉼표 등) 아무 파일도 쓰지 않고 멈춥니다. 고친 뒤 다시 칩니다.
 - 바뀐 파일이 있으면 마지막 줄에 따로 커밋하라는 안내가 나옵니다: `git add .rail .claude docs/RAIL.md CLAUDE.md .gitignore` 를 한 뒤 `git commit -m "rail 업데이트"`. 제품 작업과 섞지 않으면 나중에 무엇이 레일 때문에 바뀌었는지 가려 보기 쉽습니다.
 - `.rail/config.json` 이나 `CLAUDE.md` 를 새 틀로 바꾸고 싶으면 그 파일을 지운 뒤 설치를 다시 돌립니다.
@@ -210,7 +210,7 @@ cd C:\projects\my-app; rail-install
 | `answer "<사람의 답>"` | 사람의 답을 그대로 기록 |
 | `check <단계>`, `advance <decide\|milestone\|check\|close> [--milestone Mx] [--size-ok "<까닭>"]` | 다음 단계로 가도 되는지 보기 / 가기. `--size-ok` 는 크기 한도를 넘긴 채 닫을 까닭(기록에 남음) |
 | `step-start <step>`, `step-done <step> --note "<한 줄>" [--commit <해시>]` | step 표의 상태 칸을 채움 |
-| `worker start <step> --agent claude\|codex --role <역할> [--spec-file …] [--name …]`, `worker done <step> [--note …] [--result ok\|fail] [--force]` | 작업자 창을 띄우고 닫음. 역할은 `feature`·`check`·`fix`·`test`·`impl`·`review`·`final-review`·`rehearsal`·`stale`. `--force` 는 아직 일하는 작업자를 버릴 때만(사람이 정함) |
+| `worker start <step> --agent claude\|codex --role <역할> [--spec-file …] [--name …]`, `worker done <step> [--note …] [--result ok\|fail] [--force]` | 작업자 창을 띄우고 닫음. 역할은 `feature`·`check`·`fix`·`final-review`·`rehearsal`·`stale`. 옛 역할 `test`·`impl`·`review` 는 빠졌고, `codexRoles`·`workerModels` 에 남았으면 설치가 한 줄로 알립니다. `--force` 는 아직 일하는 작업자를 버릴 때만(사람이 정함) |
 | `verify` | 바깥 정답 검증기를 돌림 |
 | `rehearsal-record <Mx>` | 리허설 결과를 기록 |
 | `scene <Mx> --result pass\|fail --note "<본 것>"` | 질문 밖에서 받은 장면 판정을 기록 |
@@ -302,7 +302,7 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
 |---|---|---|
 | 세션 시작 (`status --hook`) | Claude Code 세션을 열 때 | 위치 세 줄을 보여 주고 "레일로 진행합니다"를 알립니다 |
 | 압축 직후 (`status --hook --compact`) | 대화가 압축된 뒤 | 위치와 다시 읽을 파일을 알려 이어받게 합니다 |
-| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`, 그리고 시험 step 이 끝날 때 찍은 기준선에 든 파일)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다 |
+| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다 |
 | 마무리 검사 (`.rail/hooks/stop-check.mjs`) | 세션이 멈추려 할 때 | 제품 파일이 바뀌었으면(문서 `.md` 만 바뀐 것은 빼고) `checkCommand` 를 돌리고, 실패하면 멈추지 못하게 붙잡아 고치게 합니다. 같은 실패는 이어서 `autonomy.maxSameFailure`(기본 2)번까지만 붙잡고, 사람 답을 기다리는 동안은 붙잡지 않고, 5분이 넘으면 경고만 합니다 |
 | 압축 직전 (`.rail/hooks/pre-compact.mjs`) | 대화를 압축하기 직전 | 위치·열린 작업자·열린 질문을 요약에 글자 그대로 남기라고 지시합니다 |
 

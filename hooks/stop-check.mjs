@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { BASELINE, RAIL_BIN, childEnv, git, railLog, readStdinJson, repoRoot } from './lib.mjs'
+import { RAIL_BIN, childEnv, git, railLog, readStdinJson, repoRoot } from './lib.mjs'
 
 // 검사 명령은 .rail/config.json 의 checkCommand 다. 비어 있으면(제품 스택이 아직 없으면) 건너뛴다.
 // RAIL_STOP_CHECK_CMD 환경 변수가 있으면 그것이 우선한다(시험용).
@@ -27,7 +27,7 @@ const TAIL_LINES = 30
 
 // 작업 폴더 상태 지문: git status, 추적 파일 diff, 새 파일 내용. 바뀐 파일 목록도 함께 돌려준다.
 // 레일 자신의 기록(상태·로그)은 제품 변경이 아니므로 제외한다.
-const SKIP = [':(exclude).rail/state.json', ':(exclude).rail/log.jsonl', `:(exclude)${BASELINE}`]
+const SKIP = [':(exclude).rail/state.json', ':(exclude).rail/log.jsonl']
 function snapshot(root) {
   const status = git(root, ['status', '--porcelain', '-z', '-uall', '--', '.', ...SKIP]).out
   const entries = status.split('\0').filter(Boolean)

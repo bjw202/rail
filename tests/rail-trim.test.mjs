@@ -77,7 +77,7 @@ describe('② 커밋 관문 기록 빼기', () => {
       const next = JSON.parse(run(stepRoot(config), ['status', '--json']).out).next
       assert.doesNotMatch(next, /commit_gate|part commit/, JSON.stringify(config))
       assert.match(next, /checkCommand 가 통과하고/)
-      assert.match(next, /"고쳐도 되는 파일" 안\(tests\/·fixtures\/ 변경 없음\)/)
+      assert.match(next, /"고쳐도 되는 파일" 안/)
     }
     assert.match(JSON.parse(run(stepRoot({ commitPolicy: 'ask' }), ['status', '--json']).out).next, /\(마무리 검사 훅도 본다\).*사람에게 물은 뒤 커밋/)
   })

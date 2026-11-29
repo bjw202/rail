@@ -1,10 +1,10 @@
-// step 상태 칸을 코드가 채우기, 표 검사, 커밋 정책, 커밋 전 시험 잠금, 시험 먼저 step 뒤 예정된 실패.
+// step 상태 칸을 코드가 채우기, 표 검사, 커밋 정책, 시험 먼저 step 뒤 예정된 실패.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { denied, events, git, markRehearsed, planDoc, put, rail, runHook, state, tmp } from './helpers.mjs'
+import { events, git, markRehearsed, planDoc, put, rail, runHook, state, tmp } from './helpers.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const today = () => {
@@ -118,51 +118,6 @@ describe('커밋 정책', () => {
     const e = events(root).at(-1)
     assert.deepEqual([e.event, e.key, e.from, e.to, e.said], ['policy_change', 'commitPolicy', 'ask', 'auto-local', '묻지 말고 로컬 커밋해'])
     assert.equal(rail(root, 'policy', 'set', 'commit', 'push').code, 2, '없는 값은 거절')
-  })
-})
-
-describe('시험 기준선: 커밋 안 된 새 시험도 잠근다', () => {
-  function afterTestStep() {
-    const root = railRoot({ withGit: true })
-    put(root, 'src/a.mjs', 'export const a = 1\n')
-    git(root, 'add', '-A')
-    git(root, 'commit', '-q', '-m', 'init')
-    put(root, 'tests/new.test.mjs', "import '../src/b.mjs'\n")
-    put(root, 'fixtures/x/one.jsonl', '{}\n')
-    assert.equal(rail(root, 'step-done', 'M0-1', '--note', '새 시험').code, 0)
-    return root
-  }
-  const call = (root, tool_name, tool_input, env = {}) => runHook('guard-tests.mjs', { hook_event_name: 'PreToolUse', cwd: root, tool_name, tool_input }, env)
-
-  test('시험 step 이 끝나면 그때의 시험 파일 목록과 해시를 .rail/test-baseline.json 에 찍는다', () => {
-    const root = afterTestStep()
-    const b = JSON.parse(readFileSync(path.join(root, '.rail/test-baseline.json'), 'utf8'))
-    assert.equal(b.step, 'M0-1')
-    assert.deepEqual(Object.keys(b.files).sort(), ['fixtures/x/one.jsonl', 'tests/new.test.mjs'])
-    assert.match(b.files['tests/new.test.mjs'], /^[0-9a-f]{64}$/)
-    assert.equal(events(root).at(-1).baseline, 2)
-  })
-
-  test('기준선에 든 커밋 안 된 시험 파일은 Edit 도 Bash 도 거절한다. 기준선 파일 자신도 잠근다', () => {
-    const root = afterTestStep()
-    assert.equal(git(root, 'ls-files', 'tests').trim(), '', '정말 커밋 전이다')
-    const r = call(root, 'Edit', { file_path: path.join(root, 'tests/new.test.mjs') })
-    assert.ok(denied(r))
-    assert.match(r.stdout, /RAIL_ALLOW_TEST_EDIT=1/)
-    assert.ok(denied(call(root, 'Bash', { command: 'rm tests/new.test.mjs' })))
-    assert.ok(denied(call(root, 'Bash', { command: 'rm -rf tests' })))
-    assert.ok(denied(call(root, 'Write', { file_path: path.join(root, '.rail/test-baseline.json'), content: '{}' })))
-    assert.equal(denied(call(root, 'Write', { file_path: path.join(root, 'tests/later.test.mjs'), content: 'x' })), false, '기준선 뒤 새 파일은 허용')
-    assert.equal(denied(call(root, 'Edit', { file_path: path.join(root, 'tests/new.test.mjs') }, { RAIL_ALLOW_TEST_EDIT: '1' })), false, '우회 변수는 그대로')
-  })
-
-  test('구현 step 이 끝날 때 기준선 뒤 바뀐 시험 파일이 있으면 경고하고 사건에 남긴다', () => {
-    const root = afterTestStep()
-    put(root, 'tests/new.test.mjs', '// 몰래 고침\n')
-    const r = rail(root, 'step-done', 'M0-2', '--note', '구현')
-    assert.equal(r.code, 0)
-    assert.match(r.out, /\[경고\] .*tests\/new\.test\.mjs/)
-    assert.deepEqual(events(root).at(-1).tests_changed, ['tests/new.test.mjs'])
   })
 })
 

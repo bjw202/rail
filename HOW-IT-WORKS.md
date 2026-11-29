@@ -79,7 +79,7 @@ stateDiagram-v2
 | 8. 작업자(기능) | 리더가 `.orchestration/M0-1-spec.md` 를 씁니다. `worker start` 가 Orca 창을 고르고(리더 탭을 나누거나 새 탭. 나누기가 끝내 실패하면 그 사이 생긴 창을 닫고 새 탭으로 한 번 다시 띄웁니다. 새 탭이면 출력에 `[새 탭]` 줄을 내고, 리더가 주인에게 그 탭 이름을 전합니다), 그 창에 `claude --dangerously-skip-permissions …` 를 띄우고, Orca 에 지시서를 맡깁니다. 작업자 창이 "이 폴더를 믿습니까?" 화면에 멈추면 맡기지 않고 실패로 적습니다. 작업자가 끝나면 Orca 가 리더를 깨우고, 리더가 `worker done` 으로 보고를 읽고 그 창 하나만 닫습니다. `isolation` 이 `worktree` 면 작업자는 자기 git worktree 에서 일하고 `worker done` 이 main 에 합칩니다 | `worker start M0-1 --agent claude --role feature`, `worker done M0-1` | `.orchestration/`; 사건 `worker_start`, `worker_done`, `worker_closed` | 작업자 세션에도 같은 레포 설정의 훅(시험 잠금, 마무리 검사)이 걸립니다 |
 | 9. 커밋 관문 | 리더가 검사 명령(`checkCommand`)이 통과하고 바뀐 파일이 그 줄의 "고쳐도 되는 파일" 안인지 봅니다. 그러면 커밋 정책대로 그 step 의 파일만 커밋합니다: 시작 틀의 `auto-local` 이면 묻지 않고 로컬 커밋(푸시 안 함), `ask` 면 사람에게 물은 뒤. 따로 남기는 기록은 없습니다 | `git add <그 step 의 파일>`, `git commit` | 없음 | 마무리 검사 훅이 같은 검사 명령을 돌려, 실패한 채로는 세션이 멈추지 못합니다 |
 | 10. 확인 작업자 | 기능을 만들지 않은 새 작업자가 `.rail/check/template.md` 로 채운 지시서를 받아, 완료 기준을 어기는 경우를 찾습니다. 결과는 `.rail/check/M0-1.json`(`must`, `nice`), 재현 시험은 `.rail/check/M0-1/*.test.mjs` 입니다. 배포 안 됨·키 없음처럼 코드 밖 사정으로 볼 수 없는 기준은 `must` 가 아니고 `nice` 에 "배포 뒤 볼 것"으로 적습니다(틀의 한 줄). `must` 가 있으면 리더가 그 기록을 커밋해 잠근 뒤 고침 작업자 `M0-1-fix` 를 띄우고, 고침 작업자를 닫은 뒤 안내가 고친 코드의 커밋 관문을 짚습니다. 확인 step 안내는 만든 작업자 보고에 지도와 다른 구조가 있으면 코드 지도를 고쳐 기능 커밋에 넣으라는 한 줄을 붙입니다 | `worker start M0-1-check --role check`, `worker start M0-1-fix --role fix` | `.rail/check/` | 확인 결과 폴더는 점으로 시작해 `node --test` 가 저절로 돌리지 않으므로 마무리 검사를 막지 않습니다 |
-| 11. step-done | 상태 칸을 `✅ 끝(날짜) <한 줄>` 로 씁니다. 기능 줄이면 확인 기록이 있어야 하고, `must` 가 있었으면 고침 작업자가 닫혀 있어야 합니다(`check.mjs:featureProblems`). 시험 줄이면 지금의 시험 파일을 기준선에 찍어 커밋 전이어도 잠급니다 | `step-done M0-1 --note "<한 줄>" [--commit <해시>]` | `docs/plan/M0.md`, `.rail/test-baseline.json`; 사건 `step_done` | 기준선이 생긴 뒤에는 시험 잠금이 기준선의 파일도 막습니다 |
+| 11. step-done | 상태 칸을 `✅ 끝(날짜) <한 줄>` 로 씁니다. 기능 줄이면 확인 기록이 있어야 하고, `must` 가 있었으면 고침 작업자가 닫혀 있어야 합니다(`check.mjs:featureProblems`) | `step-done M0-1 --note "<한 줄>" [--commit <해시>]` | `docs/plan/M0.md`; 사건 `step_done` | |
 | 12. 마지막 리뷰 | 표의 마지막 줄("마지막 리뷰")은 역할 `final-review` 로 읽히고, `codexRoles`(기본 `["final-review"]`)에 있으므로 Codex 로 띄우라고 안내합니다. `codex` 명령이 PATH 에 없으면 `worker start` 가 Claude 로 대신 띄우고 경고와 `codex_missing` 을 남깁니다. Codex 로 띄우면 `worker start` 가 이번 마일스톤에 바뀐 파일에 걸리는 `.claude/rules/*.md`(머리말 `paths:` 의 glob)·paths 없는 규칙·그 폴더의 `CLAUDE.md` 를 명세 끝에 붙입니다(Codex 는 이것들을 읽지 않음, `rules.mjs`) | `worker start Mx-N --agent codex --role final-review` | 지시서가 가리키는 `.rail/review/<step>.json`. 기능이 아닌 줄의 작업자를 닫으면 안내가 다시 띄우라 하지 않고 커밋 관문·`step-done` 과 "리뷰 기록에 must 가 있으면 고침 줄을 더하고, must 마다 `fixed`(고친 step·커밋) 또는 `deferred`(까닭)를 적는다"를 냅니다 | 없음 |
 | 13. 검증기와 장면 단계 | 모든 step 이 ✅ 이면, 마지막 리뷰 기록의 must 에 처리가 빠졌으면 그것부터, 검증기(`verify` 설정)가 있을 때 마지막 step 뒤에 `verify` 를 돌리라고 안내합니다. 그다음 장면 확인 단계로 갑니다(`advance check` 는 처리 안 된 must 가 있으면 막음) | `verify`, `advance check` | 사건 `verify_run` | 없음 |
 | 14. 리허설 | 리더가 점검표 `.rail/rehearsal/Mx/checklist.md`(0번은 "지금 화면이 오늘 빌드인가")와 지시서를 쓰고 리허설 작업자를 띄웁니다. 작업자는 항목마다 스크린샷과 `result.json` 을 씁니다. 리더가 기록하면 통과 수가 상태에 남습니다. 자율 모드에서 실패가 모두 기계로 가릴 수 있는 항목이면 사람에게 묻기 전에 마일스톤마다 두 번까지 스스로 고칩니다 | `worker start Mx-rehearsal --role rehearsal`, `rehearsal-record Mx`, `reopen --self-fix` | `.rail/rehearsal/Mx/`; `state.json` 의 `gates.rehearsed` | 없음 |
@@ -144,7 +144,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | 마지막 리뷰 지시서에 그 마일스톤의 diff 범위만 넣음(파일별 규칙은 Codex 면 `worker start` 가 붙임), 판정으로 고친 시험 목록을 넣음, 승인 뒤 더한 줄·결정이 앞 결정·깨진 가정과 맞는지와 틀리면 어떤 확인에서 드러나는지 보게 함 | 목록은 안내 문장에 붙여 줍니다 | `status.mjs:startHint`, `skills/rail-milestone/workers.md` |
 | 기획서 "살아 있는 세 줄"을 닫기 전에 고침, "## 나중에"도 봄 | `advance check` 가 `stage_advance` 에 세 줄의 지문(`living`, sha1 앞 12자)을 남기고, 닫기 안내는 지금 세 줄이 그 지문과 같으면 먼저 고치라고 합니다. 그래서 기획 때 적은 "(M1 기획)" 같은 글자에 속지 않습니다. 지문이 없는 옛 기록이면 예전처럼 줄에 그 마일스톤 번호가 있는지 봅니다. 관문은 아니고, "## 나중에"의 줄은 세지 않습니다 | `status.mjs` 의 `beforeClose`, `docs.mjs:livingMark` |
 | 중간 마일스톤을 닫은 뒤 다음 마일스톤 기획(장면 채우기, 기획서 지금 사실로, 바뀐 결정 표시, 재승인) | 자리표시 장면은 관문이 막습니다(위 표). 닫을 때 다음 마일스톤 장면이 자리표시였으면 `stage_advance` 에 `replan` 을 남기고, 그 뒤 기획서 승인 답(`approve`, 질문에 "기획서")이 올 때까지 "다음 할 일"이 기획 안내를 냅니다. 재승인 자체는 막지 않습니다 | `status.mjs:describe` (`replanHint`) |
-| 기능이 아닌 줄(마지막 리뷰·고침·시험·구현·리뷰)의 작업자를 닫은 뒤 | 다시 띄우라 하지 않고 커밋 관문과 `step-done` 을, 리뷰 줄이면 "리뷰 기록에 must 가 있으면 고침 줄을 더한다"를 안내합니다. 리뷰 기록은 읽지 않습니다 | `status.mjs:describe` (`finish`) |
+| 기능이 아닌 줄(마지막 리뷰·고침)의 작업자를 닫은 뒤 | 다시 띄우라 하지 않고 커밋 관문과 `step-done` 을, 마지막 리뷰 줄이면 "리뷰 기록에 must 가 있으면 고침 줄을 더한다"를 안내합니다. 리뷰 기록은 읽지 않습니다 | `status.mjs:describe` (`finish`) |
 | 기획서를 지금 사실로 둠: 범위가 바뀌면 맨 위 네 줄과 "## 화면" 은 덧붙이지 않고 다시 쓰고 까닭은 계획 변경에 한 줄, 바뀐 옛 결정은 지우지 않고 `결정: 바뀜 (→ D-xx)`, 동작이 바뀐 옛 장면은 지우지 않고 자동 확인·사람이 볼 점을 지금 동작으로 고침 | 스킬 문장입니다. 코드는 맨 위 네 줄이 지금과 맞는지, 옛 결정에 표시가 붙었는지 보지 않습니다. `바뀜` 은 `decisionStatus` 가 풀린 것으로 보지 않아 착수 전에 걸려 있을 때만 막히고, 기획서 검사·계획 밖 결정 수(새 번호만 셈)에는 영향이 없습니다 | `skills/rail-plan/SKILL.md`, `skills/rail/SKILL.md` 1번, `docs.mjs:decisionStatus` |
 | `CLAUDE.md` 의 "## 코드 지도"(폴더·모듈마다 맡은 일, 자료가 흐르는 길 하나, 깨면 안 되는 약속, 15줄 안쪽): M0 을 닫을 때 만든 코드 그대로 처음 채우고 마일스톤을 닫을 때마다 고침(절이 없으면 그때 만듦). 작업자는 먼저 읽고 다른 구조를 만들었으면 보고에 적고, 리더는 그 step 을 끝낼 때 지도 해당 줄을 바로 고쳐 그 step 커밋에 함께 넣으며(지도는 리더만 고침, worktree 방식이면 합친 바로 뒤 커밋), 마지막 리뷰는 기획서의 지금 사실과 코드 지도가 이번 변경과 맞는지 봄 | 닫기 안내가 지도를 맞추라고 하고(지도 절이 없거나 `<…>` 틀 문구면 "만든다", 아니면 "고친다"), 확인 step 안내와 고침 뒤 안내가 "보고에 지도와 다른 구조가 있으면 지도를 고친다"를 한 줄 붙입니다(보고 본문은 읽지 않으므로 늘 붙음). 코드는 지도가 코드와 맞는지 보지 않습니다. 커밋 관문도 안내 문장뿐이라 step 커밋에 `CLAUDE.md` 가 들어가도 막지 않습니다 | `status.mjs:beforeClose`, `check.mjs:featureHint`, `skills/rail-milestone/workers.md`, `templates/CLAUDE.md` |
 | 리허설 통과를 사람의 판정으로 기록하지 않음 | 스킬 문장입니다 | `skills/rail-check/SKILL.md` |
@@ -206,16 +206,15 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | `advance.mjs` | 98 | 관문을 물어 단계를 넘기고, 마일스톤을 닫을 때 기록·정리·알림을 합니다 | `check`, `advance` |
 | `ask.mjs` | 50 | 사람에게 묻는 질문 하나를 기록하고 답을 남깁니다 | `ask`, `answer` |
 | `autonomy.mjs` | 109 | 자율 모드의 멈춤 규칙과 폭주 알림입니다 | `next` |
-| `baseline.mjs` | 30 | 시험 파일 목록과 해시를 `.rail/test-baseline.json` 에 찍고 읽습니다 | `step-done`(시험 줄) |
 | `check.mjs` | 78 | 기능 줄의 확인 기록을 읽고 기능 줄이 어디까지 왔는지 판정하며, 마지막 리뷰 기록의 must 처리(`reviewProblems`)와 미룬 것 글(`deferredText`)을 냅니다 | `step-done`, `status`, `advance check`, 장면 질문 |
 | `config.mjs` | 49 | `.rail/config.json` 을 읽어 정책·자율 설정·검증기·작업자 모델(`workerModels`)을 주고, 화면에 보일 레일 판(설치 기록 `.rail/installed.json` 의 커밋)을 줍니다 | 거의 모든 명령 |
-| `core.mjs` | 78 | 저장소 경로, 파일 읽기, 출력과 실패, git 호출, 날짜·돈 형식입니다. 다른 레일 모듈을 가져오지 않습니다(자식 명령 환경 `childEnv` 와 `WIN` 은 훅의 `hooks/lib.mjs` 것을 다시 내보냅니다) | 모든 모듈 |
+| `core.mjs` | 77 | 저장소 경로, 파일 읽기, 출력과 실패, git 호출, 날짜·돈 형식입니다. 다른 레일 모듈을 가져오지 않습니다(자식 명령 환경 `childEnv` 와 `WIN` 은 훅의 `hooks/lib.mjs` 것을 다시 내보냅니다) | 모든 모듈 |
 | `docs.mjs` | 137 | 기획서 `docs/PLAN.md` 를 읽어 성공 장면, 결정과 시험, 마일스톤 지도, 살아 있는 세 줄, 장면의 고침 줄(`fixLines`)을 꺼내고 크기 한도(`sizeKB`, `sizeOver`)를 재며, 자리표시 장면·착수 전 판정(`startProblems`), 세 줄의 지문(`livingMark`), 계획 밖 결정 수를 셉니다 | `status`, `advance`, `plan approve`, `proto`, `next` |
 | `gates.mjs` | 92 | 단계 순서 검사, 닫기 관문, step 시작·끝 관문입니다 | `check`, `advance`, `step-start`, `step-done` |
 | `log.mjs` | 22 | 손으로 남기는 사건 한 줄입니다. `worker_*` 를 손으로 쓰면 경고합니다 | `log` (훅도 이것을 부릅니다) |
 | `orca.mjs` | 49 | Orca CLI 부르기를 한 곳에 모읍니다. Windows 의 `orca.cmd` 를 안전하게 부르는 길이 여기 있습니다 | `worker`, `proto`, `next`, `advance close`(알림) |
 | `parts.mjs` | 42 | 부품 목록, 보험, 꺼 둔 부품, 기능 확인이 must 를 찾은 수(`found`)입니다 | `usage`, `policy`, 관문들 |
-| `plan.mjs` | 171 | step 표 `docs/plan/Mx.md` 를 읽고, 표 검사·시작 가능한 step·상태 칸 쓰기를 합니다 | `step-start`, `step-done`, `worker`, `status`, `plan approve`, `advance close` |
+| `plan.mjs` | 167 | step 표 `docs/plan/Mx.md` 를 읽고, 표 검사·시작 가능한 step·상태 칸 쓰기를 합니다 | `step-start`, `step-done`, `worker`, `status`, `plan approve`, `advance close` |
 | `policy.mjs` | 67 | 사람만 바꾸는 정책(커밋, 자율, `isolation`, 부품 끄고 켜기)입니다 | `policy` |
 | `proto.mjs` | 296 | 시식용 시제품: 변주마다 새 작업 공간에 작업자를 띄우고, 결과를 카드와 비교 페이지로 묶고, 고른 화면을 기준 화면으로 옮깁니다 | `proto`, `status`(결정 단계 안내) |
 | `queue.mjs` | 55 | 뒤 마일스톤 미리 승인과 사람 장면 판정 대기 목록입니다 | `plan approve`, `advance close`, `next`, `status` |
@@ -224,21 +223,21 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | `session.mjs` | 66 | 훅 입력 읽기, 리더 세션 번호 적기, 컨텍스트 사용률 읽기입니다 | `status --hook`, `precompact`, `leader` |
 | `stale.mjs` | 51 | 낡은 시험 판정 파일을 읽고 시험 고치기를 허락할지 정합니다 | `worker start`, `ask --scene`, `advance close` |
 | `state.mjs` | 176 | 상태 파일, 파일 잠금, 사건 기록, 작업 중 표시입니다 | 모든 명령, `install.mjs`(진행 중 검사) |
-| `status.mjs` | 273 | 위치와 "다음 할 일" 문장을 만듭니다. 절차의 원본이 이 파일입니다 | `status`, `precompact`, `next` |
-| `steps.mjs` | 88 | step 시작과 끝입니다 | `step-start`, `step-done` |
+| `status.mjs` | 272 | 위치와 "다음 할 일" 문장을 만듭니다. 절차의 원본이 이 파일입니다 | `status`, `precompact`, `next` |
+| `steps.mjs` | 59 | step 시작과 끝입니다 | `step-start`, `step-done` |
 | `usage.mjs` | 104 | 부품 쓰임 세기, 빼기 후보, 레일 크기 기록입니다 | `usage`, 모든 명령(크기 기록), `advance close` |
 | `verify.mjs` | 58 | 바깥 정답 검증기를 돌리고, 장면 질문 앞에서 그 기록을 봅니다 | `verify`, 장면 관문 |
 | `workers.mjs` | 296 | 작업자 창 고르기·띄우기·닫기, 열린 작업자 읽기, 시험 고치기 허락(사람 답, 이번 마일스톤에 생긴 시험, 판정)입니다 | `worker`, 그리고 열린 작업자를 보는 거의 모든 곳 |
-| `worktree.mjs` | 132 | 작업자마다 git worktree 만들기·합치기·지우기입니다 | `worktree`, `worker`, `step-done`, `advance close`, `install.mjs`(커밋 안 된 변경 검사) |
+| `worktree.mjs` | 131 | 작업자마다 git worktree 만들기·합치기·지우기입니다 | `worktree`, `worker`, `step-done`, `advance close`, `install.mjs`(커밋 안 된 변경 검사) |
 
 ### `hooks/*.mjs`
 
 | 파일 | 줄 | 하는 일 | 부르는 것 |
 |---|---|---|---|
-| `guard-tests.mjs` | 211 | 시험 파일 잠금(허락 목록에 든 파일만 통과) | Claude Code 의 PreToolUse 훅 |
+| `guard-tests.mjs` | 201 | 시험 파일 잠금(허락 목록에 든 파일만 통과) | Claude Code 의 PreToolUse 훅 |
 | `stop-check.mjs` | 193 | 마무리 검사 | Claude Code 의 Stop 훅 |
 | `pre-compact.mjs` | 18 | `rail.mjs precompact` 를 불러 압축 요약 지시를 냅니다 | Claude Code 의 PreCompact 훅 |
-| `lib.mjs` | 91 | 훅 공용: 표준 입력 JSON, git 호출, 비교용 경로 맞추기(`canonPath`), 시험 경로 규칙(`isTestPath`), 기준선 파일 이름, 사건 남기기(`railLog`) | 위 세 훅, 그리고 `core.mjs`·`baseline.mjs`·`steps.mjs`·`worktree.mjs` |
+| `lib.mjs` | 79 | 훅 공용: 표준 입력 JSON, git 호출, 비교용 경로 맞추기(`canonPath`), 시험 경로 규칙(`isTestPath`), 사건 남기기(`railLog`) | 위 세 훅, 그리고 `core.mjs` |
 
 세션 시작 훅 두 개는 따로 파일이 없고 `rail.mjs status --hook` 을 부릅니다.
 
@@ -324,7 +323,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | `appStart` | 코드는 읽지 않습니다. 확인 지시서 틀과 `rail-check` 스킬이 작업자에게 이 명령으로 앱을 띄우라고 합니다 |
 | `commitPolicy` | `config.mjs:commitPolicy` — 커밋 안내, 자율 모드. 시작 틀은 `auto-local`, 칸이 없으면 `ask` 로 봅니다. `auto-local` 이어도 자율 모드는 `autonomy.mode` 가 따로 정합니다 |
 | `isolation`, `worktreeDir` | `config.mjs:isolation`, `worktree.mjs:wtDir` |
-| `codexRoles` | `status.mjs:startHint` — 어떤 역할을 `--agent codex` 로 안내할지 |
+| `codexRoles` | `status.mjs:startHint` — 어떤 역할을 `--agent codex` 로 안내할지. 옛 역할 이름(`test`·`impl`·`review`)이 여기나 `workerModels` 에 남았으면 설치가 알림 한 줄을 냄 |
 | `staleTests` | `stale.mjs:staleMode` |
 | `notify.bot` | `advance.mjs:notifyClosed`, `autonomy.mjs:runawayAlerts` |
 | `insurance`, `disabled` | `parts.mjs:insurance`, `disabledParts`, `writeDisabled` |
@@ -337,7 +336,6 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | 자리 | 뜻 | 쓰는 쪽 |
 |---|---|---|
 | `.rail/.lock` | 파일 잠금. 다른 레일 명령이 잡고 있으면 최대 180초 기다리고, 주인 프로세스가 죽었거나 10분이 지난 잠금은 버립니다 | `state.mjs:lock` |
-| `.rail/test-baseline.json` | 시험 step 이 끝날 때 찍은 시험 파일 목록과 해시 | `steps.mjs`, `baseline.mjs` |
 | `.rail/installed.json` | 설치한 레일 커밋, 원본에 커밋 안 된 변경이 있었는지, 설치 시각, 설치한 파일 목록 | `install.mjs` |
 | `.git/rail-stop-check.json` | 마무리 검사의 기억: 마지막 통과 지문, 같은 실패 지문과 횟수 | `stop-check.mjs`, 읽기는 `autonomy.mjs:stopCheckCache` |
 | `.orchestration/<step>-spec.md` | 작업자 지시서(git 에 넣지 않음) | 리더 |
@@ -372,8 +370,8 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 |---|---|---|---|---|
 | 세션 시작 | `SessionStart`, matcher 없음 | 10초 | 상태 파일과 문서로 위치 세 줄을 만듭니다. 입력의 `session_id` 를 리더로 적습니다. 입력의 `source` 가 `compact` 면 아무것도 내지 않습니다(아래 훅이 맡음) | 막지 않습니다. 세 줄과 "이 프로젝트는 레일로 진행합니다"를 AI 의 맥락에 넣습니다. 레일 명령이므로 작업 중 표시도 갱신합니다 |
 | 압축 직후 | `SessionStart`, matcher `compact` | 10초 | 같은 위치 세 줄 | 막지 않습니다. "docs/RAIL.md 와 step 표를 다시 읽고 status 로 작업자를 확인하라"를 넣고 `compact_resumed` 를 남깁니다 |
-| 시험 잠금 | `PreToolUse`, matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash\|PowerShell` | 30초 | 파일 도구면 그 경로, Bash·PowerShell 이면 명령을 낱말로 쪼개 쓰기·지우기 대상(`rm`, `mv`, `cp` 대상, `tee`, `sed -i`, `perl -i`, `dd of=`, `>` 리다이렉트, `git checkout/restore/rm/mv`, PowerShell 의 `Set-Content`·`Remove-Item` 등과 별칭, `sh -c`·`pwsh -Command` 안쪽은 세 겹까지)을 모읍니다. 잠긴 파일 = git 이 추적하는 시험 경로(`tests/`, `test/`, `fixtures/`, `__tests__/`, `*.test.*`, `*.spec.*`) 또는 기준선에 든 파일과 기준선 파일 자신 | 걸리면 `permissionDecision: deny` 로 거절하고 `hook_blocked` 를 남깁니다. 새 시험 파일은 막지 않습니다. `$` 나 백틱이 든 낱말은 판정하지 않고 지나갑니다 |
-| 마무리 검사 | `Stop`, matcher 없음 | 400초 | 먼저 이 세션을 리더로 적습니다(`rail.mjs leader`). 레일 기록(`state.json`, `log.jsonl`, 기준선)을 뺀 작업 폴더 지문을 만들어, 바뀐 것이 없거나 `checkCommand` 가 비었거나 바뀐 파일이 모두 `.md` 이거나 마지막 통과 뒤 그대로면 건너뜁니다. 아니면 `checkCommand` 를 돌립니다 | 실패하면 종료 코드 2 와 출력 끝 30줄로 멈춤을 붙잡아 고치게 하고 `hook_held` 를 남깁니다. 같은 실패(걸린 시간·시각을 지운 출력의 지문)로 이미 `autonomy.maxSameFailure`(기본 2)번 붙잡은 뒤 이어서 멈추려 하면(입력의 `stop_hook_active`) 경고만 하고 통과시킵니다. 실패 횟수는 통과할 때까지 이어 셉니다. 사람의 답을 기다리는 중이면 붙잡지 않고 그 질문 동안 한 번만 알립니다. 5분이 넘으면 검사를 멈추고 경고만 합니다. 통과하면 지문을 기억합니다 |
+| 시험 잠금 | `PreToolUse`, matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash\|PowerShell` | 30초 | 파일 도구면 그 경로, Bash·PowerShell 이면 명령을 낱말로 쪼개 쓰기·지우기 대상(`rm`, `mv`, `cp` 대상, `tee`, `sed -i`, `perl -i`, `dd of=`, `>` 리다이렉트, `git checkout/restore/rm/mv`, PowerShell 의 `Set-Content`·`Remove-Item` 등과 별칭, `sh -c`·`pwsh -Command` 안쪽은 세 겹까지)을 모읍니다. 잠긴 파일 = git 이 추적하는 시험 경로(`tests/`, `test/`, `fixtures/`, `__tests__/`, `*.test.*`, `*.spec.*`) | 걸리면 `permissionDecision: deny` 로 거절하고 `hook_blocked` 를 남깁니다. 새 시험 파일은 막지 않습니다. `$` 나 백틱이 든 낱말은 판정하지 않고 지나갑니다 |
+| 마무리 검사 | `Stop`, matcher 없음 | 400초 | 먼저 이 세션을 리더로 적습니다(`rail.mjs leader`). 레일 기록(`state.json`, `log.jsonl`)을 뺀 작업 폴더 지문을 만들어, 바뀐 것이 없거나 `checkCommand` 가 비었거나 바뀐 파일이 모두 `.md` 이거나 마지막 통과 뒤 그대로면 건너뜁니다. 아니면 `checkCommand` 를 돌립니다 | 실패하면 종료 코드 2 와 출력 끝 30줄로 멈춤을 붙잡아 고치게 하고 `hook_held` 를 남깁니다. 같은 실패(걸린 시간·시각을 지운 출력의 지문)로 이미 `autonomy.maxSameFailure`(기본 2)번 붙잡은 뒤 이어서 멈추려 하면(입력의 `stop_hook_active`) 경고만 하고 통과시킵니다. 실패 횟수는 통과할 때까지 이어 셉니다. 사람의 답을 기다리는 중이면 붙잡지 않고 그 질문 동안 한 번만 알립니다. 5분이 넘으면 검사를 멈추고 경고만 합니다. 통과하면 지문을 기억합니다 |
 | 압축 직전 | `PreCompact`, matcher 없음 | 30초 | 위치, 다음 할 일, 진행 중 작업자, 열린 질문 원문 | 막지 않습니다. 표준 출력(9,500자까지)이 압축 요약 지시가 되어 이 사실들을 글자 그대로 남기라고 합니다. `compact_started` 를 남깁니다 |
 
 작업자 세션도 같은 레포의 `.claude/settings.json` 을 읽으므로 같은 훅이 걸립니다. 작업자는 권한 확인을 끄고 뜨지만(`--dangerously-skip-permissions`, Codex 는 `--dangerously-bypass-approvals-and-sandbox`), 훅은 권한 확인과 상관없이 돕니다.
@@ -414,7 +412,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 1. **대상 확인.** 인자가 없으면 지금 폴더입니다. 폴더가 없거나, 레일 원본 폴더 자신이거나(실제 경로로 비교), `.git` 이 없으면 멈춥니다. 하위 폴더면 레포 맨 위 폴더를 알려 줍니다.
 2. **settings.json 먼저 읽기.** 아무것도 쓰기 전에 `.claude/settings.json` 을 읽어(맨 앞 BOM 은 걷음) 합쳐 봅니다. JSON 이 아니거나 맨 바깥이 객체가 아니면 아무 파일도 쓰지 않고 멈춥니다.
-3. **진행 중 검사.** 이미 레일을 쓰는 레포(`.rail/installed.json` 또는 `.rail/state.json` 이 있음)면, 커밋 안 된 변경(새 파일 포함, `.rail/state.json`·`.rail/log.jsonl`·`.rail/test-baseline.json`·`docs/plan/` 은 뺌)이 있거나 열린 작업자가 있으면 멈춥니다. 레일의 판정 함수(`worktree.mjs:dirty`, `workers.mjs:openWorkers`)를 그대로 씁니다. `--force` 면 이 검사만 건너뜁니다.
+3. **진행 중 검사.** 이미 레일을 쓰는 레포(`.rail/installed.json` 또는 `.rail/state.json` 이 있음)면, 커밋 안 된 변경(새 파일 포함, `.rail/state.json`·`.rail/log.jsonl`·`docs/plan/` 은 뺌)이 있거나 열린 작업자가 있으면 멈춥니다. 레일의 판정 함수(`worktree.mjs:dirty`, `workers.mjs:openWorkers`)를 그대로 씁니다. `--force` 면 이 검사만 건너뜁니다.
 4. **레일 파일 쓰기.** `scripts/` 의 파일(설치 도구 빼고)을 `.rail/bin/` 으로, `hooks/*.mjs` 를 `.rail/hooks/` 로, `skills/` 를 `.claude/skills/` 로, `templates/` 의 레일 틀 다섯 개와 `docs/RAIL.md` 를 같은 자리로 늘 새로 씁니다. 내용이 같으면 쓰지 않습니다.
 5. **시작 틀.** `.rail/config.json` 과 `CLAUDE.md`(`install.mjs` 의 `SEED_ONLY`)만 대상에 없을 때 만듭니다. 프로젝트가 채우는 파일이라 그 뒤로는 건드리지 않고, 이미 `CLAUDE.md` 가 있는 레포는 처음 설치 때도 그대로 둡니다.
 6. **옛 파일 지우기.** 지난 `installed.json` 의 파일 목록에 있었는데 이번 레일에 없는 파일만 지웁니다.
@@ -445,19 +443,19 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 ## 10. 크기
 
-이 저장소에서 `wc -l` 로 센 줄 수입니다(2026-11-29, 진단 먼저 셋 — 주인 기기 증거 관문, 판정 한 줄, 고친 횟수 — 을 반영한 뒤).
+이 저장소에서 `wc -l` 로 센 줄 수입니다(2026-11-30, 옛 역할 시험·구현·리뷰를 뺀 뒤).
 
 | 묶음 | 파일 | 줄 |
 |---|---|---|
-| 레일 실행 코드: 입구와 모듈 | `scripts/rail.mjs`, `scripts/lib/*.mjs` 27개 | 2,961 (입구 69, 모듈 2,892) |
-| 레일 실행 코드: 훅 | `hooks/*.mjs` 4개 | 513 |
-| 레일 실행 코드 합 | | **3,474** (앞 판 3,442 에서 +32: 주인 기기 증거 관문 약 +16(`scene.mjs` `bareSeen`·`deviceProblems`, `steps.mjs` +3), 판정 한 줄 +2(`scene` 거절 둘), 장면 고침 줄 세기 +10(`docs.mjs` `fixLines`·`fixCountLine`, `core.mjs` 경로 하나). 앞 판(3,500 → 3,442)의 기록은 git 에) |
-| 설치 도구 | `scripts/install.mjs` | 150 |
-| 스킬 | `skills/*/*.md` 5개 | 147 (줄 수 그대로: rail 버그 갈래 한 줄에 고침 줄 꼴·원인 가르기 먼저·규칙 바꿀 때 실제 자료 세기) |
-| 시작 틀 | `templates/` 9개(`docs/RAIL.md`, `CLAUDE.md` 14줄 포함) | 244 (줄 수 그대로: `docs/RAIL.md` 장면 판정 줄에 기기에서 본 것) |
-| 시험 | `tests/*.mjs` 30개(시험 파일 29개와 도우미) | 5,379 |
+| 레일 실행 코드: 입구와 모듈 | `scripts/rail.mjs`, `scripts/lib/*.mjs` 26개 | 2,895 (입구 69, 모듈 2,826) |
+| 레일 실행 코드: 훅 | `hooks/*.mjs` 4개 | 491 |
+| 레일 실행 코드 합 | | **3,386** (앞 판 3,474 에서 −88: 옛 역할 시험·구현·리뷰와 그것만 쓰던 시험 기준선(`baseline.mjs` 전체, `steps.mjs` 기준선 찍기·경고, 훅의 기준선 잠금, `plan.mjs` 역할 판정 셋과 `inScope`)을 뺌. 그 앞 판(3,442 → 3,474, 주인 기기 증거 관문 등)의 기록은 git 에) |
+| 설치 도구 | `scripts/install.mjs` | 150 (줄 수 그대로: 예산 알림 줄을 옛 역할 알림과 한 줄로 묶음) |
+| 스킬 | `skills/*/*.md` 5개 | 145 (−2: `rail-milestone/workers.md` 의 예전 방식 시험 줄을 빼고 리뷰 줄을 마지막 리뷰 줄에 합침) |
+| 시작 틀 | `templates/` 9개(`docs/RAIL.md`, `CLAUDE.md` 14줄 포함) | 244 (줄 수 그대로: `docs/RAIL.md` 에서 기준선 파일 말을 뺌) |
+| 시험 | `tests/*.mjs` 30개(시험 파일 29개와 도우미) | 5,339 |
 
-시험 수는 맥에서 332개이고, `npm test` 를 돌리면 331개 통과, 1개 건너뜀(Windows 에서만 도는 시험), 실패 0개입니다(직접 돌려 확인). Windows 에서만 도는 시험 잠금 경로 묶음(Git Bash 꼴, 8.3 짧은 이름, 대소문자) 6개는 맥에서는 묶음째 건너뛰어 수에 들지 않습니다. 제품 레포에 깔린 레일의 크기는 `usage.mjs:railSize` 가 `.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `docs/RAIL.md` 의 줄바꿈 수로 세어 `rail_size` 사건에 남깁니다.
+시험 수는 맥에서 330개이고, `npm test` 를 돌리면 329개 통과, 1개 건너뜀(Windows 에서만 도는 시험), 실패 0개입니다(직접 돌려 확인). Windows 에서만 도는 시험 잠금 경로 묶음(Git Bash 꼴, 8.3 짧은 이름, 대소문자) 6개는 맥에서는 묶음째 건너뛰어 수에 들지 않습니다. 제품 레포에 깔린 레일의 크기는 `usage.mjs:railSize` 가 `.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `docs/RAIL.md` 의 줄바꿈 수로 세어 `rail_size` 사건에 남깁니다.
 
 ## 11. 코드가 보지 않는 것
 
@@ -465,7 +463,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 - **기획서 승인.** `advance decide` 는 기획서가 있고 마일스톤 순서가 맞는지만 봅니다. `승인:` 줄이 없어도 넘어갑니다(`gates.mjs` 의 주석이 이것을 "다음 할 일"이 알려 준다고 밝힙니다). 모든 마일스톤을 닫은 뒤 새 마일스톤을 더할 때도 승인 답을 코드가 가리지 않습니다. 주인의 고침 요구도 `approve` 답으로 남기 때문입니다.
 - **커밋 관문.** `step-done` 은 커밋 여부를 보지 않고, 커밋 관문은 기록도 남기지 않는 안내입니다. 코드가 막는 것은 마무리 검사 훅이 검사 명령을 돌리는 데까지입니다. 바뀐 파일이 "고쳐도 되는 파일" 안인지는 리더가 봅니다.
-- **리뷰 결과.** 마지막 리뷰 기록만 읽습니다(must 마다 처리 표시). 옛 역할 "리뷰" 줄의 기록은 읽지 않습니다. `fixed` 의 step·커밋이 정말 그 must 를 고쳤는지는 보지 않고(있는지만 봄), 미룬 까닭이 맞는지는 주인이 장면 질문에서 봅니다.
+- **리뷰 결과.** 마지막 리뷰 기록만 읽습니다(must 마다 처리 표시). `fixed` 의 step·커밋이 정말 그 must 를 고쳤는지는 보지 않고(있는지만 봄), 미룬 까닭이 맞는지는 주인이 장면 질문에서 봅니다.
 - **허락받은 시험 고치기의 줄.** 훅은 파일 단위로만 막습니다. 판정 작업자가 허락한 줄(`stale_lines`) 밖의 줄을 같은 파일에서 고쳤는지는 보지 않습니다(줄 번호가 고치는 동안 움직여 diff 로 대 보면 거짓 막힘이 나기 쉬워 넣지 않았습니다). 판정으로 고친 줄 목록은 장면 질문과 마지막 리뷰가 봅니다.
 - **자리표시 장면과 재승인.** 자리표시는 글자 꼴로만 압니다(제목의 `(예상)`, 자동 확인·착수 전의 `<…>`·"기획할 때"). 다른 말(예: "TBD")로 비워 두면 알아보지 못하고, 다 채운 장면 제목에 `(예상)` 을 남기면 막힙니다. 채운 뒤의 재승인은 안내만 하고, 승인 답의 내용(맞음인지 고칠 문장인지)은 가리지 않습니다.
 - **폴더 믿음 화면.** Orca 의 `terminal wait --for tui-idle` 결과에 실리는 `blockedReason`(`…-trust-workspace`)에 기댑니다(Orca 1.4.278 에서 확인). Orca 가 이 이름을 바꾸거나 화면을 늦게 띄우면 알아보지 못합니다. 일을 맡긴 뒤 Orca 가 run 우편함에 남기는 escalation("Worker needs a person …")은 읽지 않습니다.

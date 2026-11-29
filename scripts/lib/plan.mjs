@@ -20,9 +20,6 @@ export const splitCells = (line) =>
 export const joinCells = (cells) => `| ${cells.join(' | ')} |`
 export const isDone = (s) => /^(✅|끝)/.test(s ?? '')
 export const isActive = (s) => /^⏳/.test(s ?? '')
-export const isTestRole = (r) => /시험/.test(r.role)
-export const isImplRole = (r) => /구현/.test(r.role)
-export const isReviewRole = (r) => /리뷰/.test(r.role)
 // 기본: 기능 줄 하나 = 사용자가 알아볼 기능 하나(시험과 구현을 함께). 끝나면 확인 작업자가 본다. 고침 줄은 리허설 실패를 고친다.
 export const isFeatureRole = (r) => /기능/.test(r.role)
 export const isFixRole = (r) => /고침/.test(r.role)
@@ -77,7 +74,6 @@ export function filesClash(a, b) {
   for (const x of a) for (const y of b) if (x.startsWith(y) || y.startsWith(x)) return [x || '(모든 파일)', y || '(모든 파일)']
   return null
 }
-export const inScope = (files, row) => (row.files.length ? files.filter((f) => row.files.some((p) => f.startsWith(p))) : files)
 // 지금 ⏳ 인 step 들(st.step 도 진행 중으로 센다).
 export const activeRows = (plan, st) => plan.rows.filter((r) => !isDone(r.status) && (isActive(r.status) || (st.milestone === plan.id && st.step === r.step)))
 

@@ -4,7 +4,7 @@ import { F, RAIL_CMD, out, read, strList, today } from './core.mjs'
 import { draftScenes, fixCountLine, gradeLine, kb, livingMark, nextOpenMilestone, openRisks, readSheet, section, sheetProblems, sizeKB, sizeOf, unplanned } from './docs.mjs'
 import { featureHint, reviewProblems } from './check.mjs'
 import { disabledParts, partOff } from './parts.mjs'
-import { activeRows, isActive, isDone, isFeatureRole, isFixRole, isImplRole, isReviewRole, isTestRole, planProblems, planViolations, readPlan, startable, stepList } from './plan.mjs'
+import { activeRows, isActive, isDone, isFeatureRole, isFixRole, planProblems, planViolations, readPlan, startable, stepList } from './plan.mjs'
 import { protoCard, protoNext } from './proto.mjs'
 import { brokenScenes, pendingClose, pendingScenes, pendingText } from './queue.mjs'
 import { SELF_FIX_MAX, deviceProblems, sceneProblems, sceneQuestion, selfFix } from './scene.mjs'
@@ -20,20 +20,19 @@ export const SKILL_OF = { plan: 'rail-plan', decide: 'rail-plan', milestone: 'ra
 // ---------- 상태 표시 ----------
 // 절차의 원본은 이 파일 하나다. 스킬에는 코드가 할 수 없는 판단(인터뷰, 카드 쓰기, 지시서 내용)만 남긴다.
 export const approveHint = (doc, q, what) => `${what} 보여 주고 ask "${q}" --kind approve 로 묻고 턴을 끝내기. "맞음"이면 answer 로 남긴 뒤 ${doc} 맨 위 승인 줄을 "승인: ${today()}" 로 둔다(없으면 더하고 있으면 날짜를 바꾼다. 사람의 "맞음" 없이 쓰지 않는다)`
-export const roleFlag = (row) => (/마지막\s*리뷰/.test(row.role) ? 'final-review' : isTestRole(row) ? 'test' : isReviewRole(row) ? 'review' : isImplRole(row) ? 'impl' : isFeatureRole(row) ? 'feature' : isFixRole(row) ? 'fix' : null)
+export const roleFlag = (row) => (/마지막\s*리뷰/.test(row.role) ? 'final-review' : isFeatureRole(row) ? 'feature' : isFixRole(row) ? 'fix' : null)
 export function startHint(row) {
-  const role = roleFlag(row) ?? '<feature|fix|test|impl|review|final-review>'
+  const role = roleFlag(row) ?? '<feature|fix|final-review>'
   const codex = (strList(loadConfig().codexRoles) ?? ['final-review']).includes(role)
   const sl = role === 'final-review' ? staleList(loadState()) : []
   const stale = sl.length ? `. 명세에 에이전트 판정으로 고친 시험 ${sl.length}건을 그대로 넣고 "이 고침이 시험을 느슨하게 만들지 않았는지(새 동작이 아닌 버그를 덮지 않았는지) 본다"를 한 줄 더한다:\n${staleText(sl)}` : ''
   return `명세 .orchestration/${row.step}-spec.md 를 쓰고 worker start ${row.step} --agent ${codex ? 'codex' : 'claude'} --role ${role} (Orca 가 없으면 하위 에이전트에 같은 명세를 주고 log worker_start)${stale}`
 }
 export function commitHint(row, step = row.step) {
-  const scope = `바뀐 파일이 이 step 의 "고쳐도 되는 파일" 안${isImplRole(row) ? '(tests/·fixtures/ 변경 없음)' : ''}`
+  const scope = '바뀐 파일이 이 step 의 "고쳐도 되는 파일" 안'
   if (isolated(roleFlag(row))) return `커밋 관문(worktree): 작업자가 브랜치 rail/${step} 에 커밋했고 ${wtDir(step)} 에서 checkCommand 가 통과하고 ${scope}(git diff --name-only HEAD...rail/${step})인지 본다. 아니면 작업자 브랜치에서 고치게. 리더는 커밋하지 않는다`
   const pol = commitPolicy() === 'auto-local' ? '묻지 않고 로컬 커밋(푸시 안 함)' : '사람에게 물은 뒤 커밋'
-  const test = isTestRole(row) ? ' 시험 step 은 짝 구현 전이라 checkCommand 가 통과가 아니므로 커밋하지 않는다.' : ''
-  return `커밋 관문: checkCommand 가 통과하고(마무리 검사 훅도 본다) ${scope}이면 커밋 정책대로 이 step 의 파일만 ${pol}.${test}`
+  return `커밋 관문: checkCommand 가 통과하고(마무리 검사 훅도 본다) ${scope}이면 커밋 정책대로 이 step 의 파일만 ${pol}.`
 }
 // 작업자가 끝난 뒤의 차례. worktree 방식이면 커밋 관문을 그 worktree 에서 먼저 하고, worker done 이 합치고 지운다.
 export const afterWorker = (row, step = row.step) => (isolated(roleFlag(row)) ? `${commitHint(row, step)} → worker done ${step} (main 에 합치고 worktree 를 지운다)` : `worker done ${step} → ${commitHint(row)}`)
@@ -124,13 +123,13 @@ export function describe(st) {
     const row = (id) => plan.rows.find((r) => r.step === id)
     const hasWorker = new Set(openWorkers(st).map((w) => w.step))
     const feat = (id) => isFeatureRole(row(id)) && !partOff('feature-check')
-    // 기능이 아닌 줄의 작업자를 이미 닫았으면 다시 띄우라 하지 않고 끝내는 쪽을 안내한다(리뷰면 리뷰 기록의 must 를 본다).
+    // 기능이 아닌 줄의 작업자를 이미 닫았으면 다시 띄우라 하지 않고 끝내는 쪽을 안내한다(마지막 리뷰면 리뷰 기록의 must 를 본다).
     const closed = (id) => !hasWorker.has(id) && readEvents().some((e) => e.milestone === m && e.event === 'worker_closed' && e.step === id)
-    const finish = (id) => `작업자를 닫았습니다 — ${isolated(roleFlag(row(id))) ? '' : `${commitHint(row(id))} → `}step-done ${id} --note "<시험 결과 한 줄>" [--commit <해시>]${isReviewRole(row(id)) ? `. .rail/review/${id}.json 에 must 가 있으면 step-done 뒤 표에 맡는 쪽 "고침" 줄(완료 기준 = 그 must 의 재현이 통과)을 더하고, must 마다 그 기록에 "fixed": "<고친 step> <커밋>" 또는 미루면 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다(장면 확인 전에 코드가 본다)` : ''} (작업자가 실패해 다시 띄울 때만 worker start)`
+    const finish = (id) => `작업자를 닫았습니다 — ${isolated(roleFlag(row(id))) ? '' : `${commitHint(row(id))} → `}step-done ${id} --note "<시험 결과 한 줄>" [--commit <해시>]${roleFlag(row(id)) === 'final-review' ? `. .rail/review/${id}.json 에 must 가 있으면 step-done 뒤 표에 맡는 쪽 "고침" 줄(완료 기준 = 그 must 의 재현이 통과)을 더하고, must 마다 그 기록에 "fixed": "<고친 step> <커밋>" 또는 미루면 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다(장면 확인 전에 코드가 본다)` : ''} (작업자가 실패해 다시 띄울 때만 worker start)`
     const go = (id) => (feat(id) ? featureHint(st, row(id), startHint(row(id)), (s) => afterWorker(row(id), s), isolated('fix') ? '' : commitHint(row(id))) : hasWorker.has(id) ? doneHint(row(id)) : closed(id) ? finish(id) : `${startHint(row(id))}. 그다음 ${doneHint(row(id))}`)
     const approveAsk = (rs) => `ask "${startQ(rs, rm)}" --kind approve`
     if (!rows?.length)
-      next = `${m} step 표 ${rows ? '채우기' : '만들기'} — docs/plan/${m}.md 에 현재 마일스톤만. 머리줄 "| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |", 기본은 기능 목록: 줄 하나가 사용자가 알아볼 기능 하나(맡는 쪽 "기능", 할 일 = 기능 이름, 완료 기준 = 무엇이 보이면 끝인지와 확인 명령, 기획서 장면의 "이어지는 step" 이 가리키는 줄은 그 장면의 자동 확인 그대로(그 확인이 배포된 주소처럼 바깥 상태를 보면 그 부분은 마지막 리뷰·리허설 전 배포 뒤의 마일스톤 끝 확인으로 두고, 줄의 완료 기준에는 로컬로 재는 부분만 옮긴다), 작업자 하나가 시험과 구현을 함께)이고 마지막 줄은 "마지막 리뷰"(예전 방식 시험·구현·리뷰도 쓸 수 있다), 기다리는 step 칸은 비우면 앞 step 모두·"없음"이면 안 기다림, 동시에 돌 step 의 파일 칸은 겹치지 않게, 상태 칸은 비우고 어느 칸에도 | 를 쓰지 않는다. 쓴 뒤 ${autonomyOn() ? `자율 모드라 묻지 않고 첫 step-start${lockedTests(rm).length ? '. 기획서의 걸리는 시험은 그 step 의 작업자를 띄우기 전에 "<step> 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" 로 묻는다(staleTests 가 agent 면 판정 작업자)' : ''}` : lockedTests(rm).length ? 'status 를 다시 본다(기획서의 걸리는 시험 허락을 묶은 표 승인 질문이 나온다)' : `표를 보여 주고 ${approveAsk([])}`}`
+      next = `${m} step 표 ${rows ? '채우기' : '만들기'} — docs/plan/${m}.md 에 현재 마일스톤만. 머리줄 "| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |", 기본은 기능 목록: 줄 하나가 사용자가 알아볼 기능 하나(맡는 쪽 "기능", 할 일 = 기능 이름, 완료 기준 = 무엇이 보이면 끝인지와 확인 명령, 기획서 장면의 "이어지는 step" 이 가리키는 줄은 그 장면의 자동 확인 그대로(그 확인이 배포된 주소처럼 바깥 상태를 보면 그 부분은 마지막 리뷰·리허설 전 배포 뒤의 마일스톤 끝 확인으로 두고, 줄의 완료 기준에는 로컬로 재는 부분만 옮긴다), 작업자 하나가 시험과 구현을 함께)이고 마지막 줄은 "마지막 리뷰", 기다리는 step 칸은 비우면 앞 step 모두·"없음"이면 안 기다림, 동시에 돌 step 의 파일 칸은 겹치지 않게, 상태 칸은 비우고 어느 칸에도 | 를 쓰지 않는다. 쓴 뒤 ${autonomyOn() ? `자율 모드라 묻지 않고 첫 step-start${lockedTests(rm).length ? '. 기획서의 걸리는 시험은 그 step 의 작업자를 띄우기 전에 "<step> 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" 로 묻는다(staleTests 가 agent 면 판정 작업자)' : ''}` : lockedTests(rm).length ? 'status 를 다시 본다(기획서의 걸리는 시험 허락을 묶은 표 승인 질문이 나온다)' : `표를 보여 주고 ${approveAsk([])}`}`
     else if (pp.length) next = `표 검사 실패 — ${pp[0]}`
     else {
       const open = rows.filter((r) => !isDone(r.status))

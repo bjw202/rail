@@ -162,6 +162,18 @@ describe('설치', () => {
     assert.match(install(root).out, /\[알림\] 이 판에서 예산 규칙\(autonomy\.budget\)은 빠졌습니다/)
     assert.doesNotMatch(install(repo()).out, /예산 규칙/)
   })
+  test('옛 역할(test·impl·review)이 든 codexRoles·workerModels 가 있는 레포에는 빠졌다고 한 줄 알리고, 지금 역할만 있으면 알리지 않는다', () => {
+    for (const cfg of [{ codexRoles: ['final-review', 'review'] }, { workerModels: { default: 'opus', impl: 'sonnet' } }]) {
+      const root = repo()
+      put(root, '.rail/config.json', JSON.stringify(cfg))
+      const out = install(root).out
+      assert.equal(out.match(/\[알림\] 이 판에서 옛 역할\(test·impl·review\)은 빠졌습니다/g)?.length, 1, out)
+    }
+    const now = repo()
+    put(now, '.rail/config.json', JSON.stringify({ checkCommand: 'npm test', codexRoles: ['final-review'], workerModels: { check: 'sonnet' }, verify: [{ name: 'test', command: 'x' }] }))
+    assert.doesNotMatch(install(now).out, /옛 역할/)
+    assert.doesNotMatch(install(repo()).out, /옛 역할/)
+  })
   test('이미 CLAUDE.md 가 있는 레포는 처음 설치 때도 건드리지 않는다', () => {
     const root = repo()
     put(root, 'CLAUDE.md', '# 원래 있던 메모\r\n- 규칙 하나\r\n')
