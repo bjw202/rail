@@ -14,6 +14,7 @@ export const F = {
   sheet: path.join(ROOT, 'docs/PLAN.md'),
   claude: path.join(ROOT, 'CLAUDE.md'),
   decisions: path.join(ROOT, 'docs/decisions'),
+  scenes: path.join(ROOT, 'docs/scenes'),
   plan: path.join(ROOT, 'docs/plan'),
   config: path.join(ROOT, '.rail/config.json'),
   installed: path.join(ROOT, '.rail/installed.json'),

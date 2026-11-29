@@ -4,6 +4,7 @@ import path from 'node:path'
 import { deferredText } from './check.mjs'
 import { autonomyOn } from './config.mjs'
 import { F, fail, now, out, read, unquote } from './core.mjs'
+import { fixLines } from './docs.mjs'
 import { partOff, partSkipped } from './parts.mjs'
 import { staleList, staleText } from './stale.mjs'
 import { appendLog, loadState, readEvents, saveState } from './state.mjs'
@@ -40,17 +41,20 @@ export function parseSceneAnswer(text) {
   const seen = (m ? m[1] : rest).replace(/^[\s.,!~。·:：\-–—]+/, '').replace(/\s+/g, ' ').trim()
   return { verdict, seen }
 }
+// 본 것이 비었는가: 판정 낱말과 "추천대로·그대로·고치자·9번" 같은 지시 말뿐이면 본 것이 아니다.
+export const bareSeen = (s) => !parseSceneAnswer(s ?? '').seen.replace(/추천대로|그대로|고치\S*|고쳐\S*|다시|주세요|\d+\s*번|[^\p{L}\p{N}]/gu, '')
 export function answerScene(st, ask, text, waitSec) {
   const a = parseSceneAnswer(text)
-  // 앞 답에서 받은 것과 합친다(되물은 질문의 답).
+  // 앞 답에서 받은 것과 합친다(되물은 질문의 답). 지시 말뿐인 답("추천대로")은 본 것으로 받지 않는다.
   const verdict = a.verdict ?? ask.verdict ?? null
-  const seen = a.seen || ask.seen || ''
+  const seen = [a.seen, ask.seen].find((x) => x && !bareSeen(x)) ?? ''
   appendLog('human_answer', st, { q: ask.q, kind: 'scene', text, wait_sec: waitSec, verdict, seen: seen || null })
-  if (!verdict || !seen) {
+  // 안 됨은 본 것이 없어도 한 번에 적는다(판정은 한 줄). 본 것이 필요하면 고침 step-start 의 주인 기기 증거 관문이 짚는다.
+  if (!verdict || (verdict === 'pass' && !seen)) {
     const ex = sceneExample(st)
     const q = !verdict
       ? `됨인지 안 됨인지를 본 것과 함께 알려 주세요. 답 예: "됨. 본 것: ${seen || ex}"`
-      : `${verdict === 'pass' ? '됨' : '안 됨'}으로 받았습니다. 화면에서 본 것 한 줄을 알려 주세요. 답 예: "본 것: ${ex}"`
+      : `됨으로 받았습니다. 화면에서 본 것 한 줄을 알려 주세요. 답 예: "본 것: ${ex}"`
     st.human_ask = { q, kind: 'scene', at: now(), milestone: st.milestone, follow_up: true, ...(verdict ? { verdict } : {}), ...(seen ? { seen } : {}), ...(ask.stale ? { stale: ask.stale } : {}) }
     saveState(st)
     appendLog('human_ask', st, { q, kind: 'scene', follow_up: true })
@@ -60,7 +64,7 @@ export function answerScene(st, ask, text, waitSec) {
   st.human_ask = null
   st.waiting_for = 'none'
   saveState(st)
-  out(`[답 기록] 기다린 시간 ${waitSec}초 · 판정 ${verdict === 'pass' ? '됨' : '안 됨'} · 본 것: ${seen}`)
+  out(`[답 기록] 기다린 시간 ${waitSec}초 · 판정 ${verdict === 'pass' ? '됨' : '안 됨'} · 본 것: ${seen || '없음'}`)
   recordScene(st, st.milestone, verdict, seen, ask.stale)
 }
 
@@ -69,6 +73,8 @@ export function cmdScene({ pos, flags }) {
   const st = loadState()
   if (!['pass', 'fail'].includes(flags.result)) fail('사용법: scene <Mx> --result pass|fail --note "느낀 점 한 줄"', 2)
   if (!flags.note?.trim()) fail('사람의 느낀 점 한 줄(--note)이 필요합니다.')
+  // 장면 질문이 열려 있으면 사람 답은 answer 로만 적는다. 중간 답("추천대로")을 판정으로 먼저 적어 같은 판정이 두 줄 되지 않게.
+  if (st.human_ask?.kind === 'scene') fail(`장면 질문이 열려 있습니다: "${st.human_ask.q}"\n사람 답은 answer "<답 그대로>" 로 남깁니다(판정과 본 것은 스크립트가 가르고, 모자라면 다시 묻습니다).`)
   recordScene(st, id, flags.result, flags.note.trim())
 }
 // stale: 장면 질문이 보인 판정 시험 목록의 건수. "됨"이면 그 목록도 승인한 것으로 남긴다(닫기 관문이 본다).
@@ -78,7 +84,7 @@ export function recordScene(st, id, result, note, stale = 0) {
   if (late) {
     // 대기 기록에 붙은 판정 시험 목록은 판정이 바뀌어도(안 됨 → 고친 뒤 됨) 따라간다. "됨"이면 목록도 승인으로 남긴다.
     const sl = late.stale ?? late.stale_lines ?? []
-    st.gates.scene_checked[id] = { result, note, at: now(), ...(late.rehearsal ? { rehearsal: late.rehearsal } : {}), late: true, ...(sl.length ? { stale_lines: sl } : {}) }
+    st.gates.scene_checked[id] = { result, note, at: now(), ...(late.rehearsal ? { rehearsal: late.rehearsal } : {}), late: true, ...(sl.length ? { stale_lines: sl } : {}), ...deviceNeed(st, id, result, note, late.rehearsal) }
     delete st.gates.scene_pending?.[id]
     saveState(st)
     appendLog('scene_check', st, { milestone_judged: id, ...st.gates.scene_checked[id] })
@@ -86,6 +92,7 @@ export function recordScene(st, id, result, note, stale = 0) {
     return out(`[장면 확인] ${id} ${result} (판정 대기에서)${result === 'fail' ? '. 자율 모드는 멈춥니다. 사람과 고칠 것을 정해 지금 표에 고칠 줄을 더하세요.' : ''}`)
   }
   if (st.stage !== 'check' || id !== st.milestone) fail(`장면 확인은 "check" 단계의 현재 마일스톤(${st.milestone})에서만 기록합니다.`)
+  if (st.gates.scene_checked[id]) fail(`${id} 의 판정이 이미 적혀 있습니다 (${st.gates.scene_checked[id].result}). 판정은 한 번만 적습니다. 사람이 판정을 바꿨으면 reopen 뒤 다시 확인합니다.`)
   const problems = sceneProblems(st, true)
   if (problems.length) {
     appendLog('gate_blocked', st, { target: 'scene', problems, back: st.stage })
@@ -93,12 +100,24 @@ export function recordScene(st, id, result, note, stale = 0) {
   }
   appendLog('gate_passed', st, { target: 'scene' })
   const rh = st.gates.rehearsed?.[id]
-  st.gates.scene_checked[id] = { result, note, at: now(), ...(rh ? { rehearsal: { pass: rh.pass, total: rh.total } } : {}), ...(stale ? { stale } : {}) }
+  st.gates.scene_checked[id] = { result, note, at: now(), ...(rh ? { rehearsal: { pass: rh.pass, total: rh.total } } : {}), ...(stale ? { stale } : {}), ...deviceNeed(st, id, result, note, rh) }
   saveState(st)
   appendLog('scene_check', st, st.gates.scene_checked[id])
   if (stale && result === 'pass') appendLog('stale_approved', st, { n: stale, lines: staleList(st).map(({ file, line, step }) => ({ file, line, step })) })
   out(`[장면 확인] ${id} ${result}`)
-  if (result === 'fail') out('안 됨으로 기록했습니다. reopen 으로 step 진행 단계로 되돌리고 고칠 step 을 표에 더하세요.')
+  if (result === 'fail') out(`안 됨으로 기록했습니다. reopen 으로 step 진행 단계로 되돌리고 고칠 step 을 표에 더하세요.${'device' in st.gates.scene_checked[id] ? ` ${DEVICE_HINT}` : ''}`)
+}
+
+// ---------- 주인 기기 증거 ----------
+// 기계 확인(리허설이 있으면 모두 통과)이 못 잡은 "안 됨"인데 본 것이 비었으면, 그때 "본 것:" 든 고침 줄 수를 device 로 남기고, 그 수가 늘어야 고치는 step 을 연다("진단" 줄은 먼저). 기계가 잡은 실패는 그 재현이 곧 증거다.
+const seenCount = (st, id) => fixLines().flatMap((s) => s.lines).filter((l) => [id, st.milestone].some((x) => new RegExp(`\\b${x}\\b`).test(l)) && /본\s*것\s*[:：]\s*[^\s)]/.test(l)).length
+const deviceNeed = (st, id, result, note, rh) => (result === 'fail' && (!rh || rh.pass === rh.total) && bareSeen(note) ? { device: seenCount(st, id) } : {})
+const DEVICE_HINT = '기계 확인은 모두 통과했고 주인이 본 것이 없습니다. 고치기 전에 주인에게 그 기기에서 볼 짧은 확인(주소·누를 곳·보거나 들을 것)을 묻거나 진단 줄(맡는 쪽 "진단")을 먼저 열고, 본 것(주인 말 그대로·진단 숫자·영상 경로·들린 낱말)을 기획서 그 장면에 "- 고침(<Mx>, 본 것: …): …" 줄로 적습니다'
+export function deviceProblems(st, row) {
+  const f = readEvents().findLast((e) => e.event === 'scene_check')
+  const id = f?.milestone_judged ?? f?.milestone
+  if (/진단/.test(row.role) || !f || !('device' in f) || (id !== st.milestone && !/고침/.test(row.role)) || seenCount(st, id) > f.device) return []
+  return [`${id} 의 장면을 주인이 "안 됨"이라 했는데 주인 기기에서 본 것이 없습니다. ${DEVICE_HINT}`]
 }
 
 // 사람 장면 확인 앞의 관문: 바깥 정답 검증기(있으면)와 장면 리허설 기록.

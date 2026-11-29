@@ -1,13 +1,13 @@
 // 위치와 "다음 할 일" 문구: status, precompact 명령.
 import { autonomy, autonomyOn, commitPolicy, loadConfig, railVersion, versionLabel } from './config.mjs'
 import { F, RAIL_CMD, out, read, strList, today } from './core.mjs'
-import { draftScenes, gradeLine, kb, livingMark, nextOpenMilestone, openRisks, readSheet, section, sheetProblems, sizeKB, sizeOf, unplanned } from './docs.mjs'
+import { draftScenes, fixCountLine, gradeLine, kb, livingMark, nextOpenMilestone, openRisks, readSheet, section, sheetProblems, sizeKB, sizeOf, unplanned } from './docs.mjs'
 import { featureHint, reviewProblems } from './check.mjs'
 import { disabledParts, partOff } from './parts.mjs'
 import { activeRows, isActive, isDone, isFeatureRole, isFixRole, isImplRole, isReviewRole, isTestRole, planProblems, planViolations, readPlan, startable, stepList } from './plan.mjs'
 import { protoCard, protoNext } from './proto.mjs'
 import { brokenScenes, pendingClose, pendingScenes, pendingText } from './queue.mjs'
-import { SELF_FIX_MAX, sceneProblems, sceneQuestion, selfFix } from './scene.mjs'
+import { SELF_FIX_MAX, deviceProblems, sceneProblems, sceneQuestion, selfFix } from './scene.mjs'
 import { hookInput, noteLeader } from './session.mjs'
 import { staleList, staleText } from './stale.mjs'
 import { loadState, readEvents, softLog } from './state.mjs'
@@ -61,7 +61,7 @@ const beforeClose = (sh, m, st) => {
   const long = (sh?.scenes ?? []).filter((x) => !x.body.some((l) => /docs\/scenes\//.test(l)) && Buffer.byteLength(x.body.join('\n')) > sizeKB().장면 * 1024).map((x) => x.id)
   const scenes = long.length ? `장면 접기(${long.join(', ')}) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄(자동 확인·진짜 자료·착수 전·이어지는 step·걸리는 시험, 짧게)만 남기고, 고침 이력·깨지는 경우·사람이 볼 점 상세는 docs/scenes/<번호>.md 에 글자 그대로 옮겨 "- 상세: docs/scenes/<번호>.md" 로 가리킨다. ` : ''
   const map = section(read(F.claude) ?? '', /코드\s*지도/).join('\n')
-  return `먼저 ${living}${folding}${scenes}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '고친다'}(폴더·모듈마다 맡은 일 한 줄, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 .claude/rules/<이름>.md(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE.md)로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
+  return `먼저 ${fixCountLine(m, sh)}${living}${folding}${scenes}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '고친다'}(폴더·모듈마다 맡은 일 한 줄, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 .claude/rules/<이름>.md(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE.md)로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
 }
 // 표 승인 질문. 기획서의 "- 걸리는 시험: <파일> — …" 파일이 표의 어느 줄 "고쳐도 되는 파일" 안이면 그 step 의 시험 고치기 허락을 같은 질문에 묶는다.
 const lockedTests = (rm) => (rm?.scenes ?? []).flatMap((s) => s.body.map((l) => l.match(/^\s*[-*]\s*걸리는\s*시험\s*[:：]\s*`?([^\s`,]+)/)?.[1]).filter(Boolean))
@@ -149,7 +149,7 @@ export function describe(st) {
       else if (ready.length) next = `step ${ready.join(', ')} 을(를) 동시에 시작할 수 있습니다 — ${fresh}각각 step-start 하고 명세를 써서 worker start <step> 으로 작업자를 나눈 창에 함께 띄우기 (같은 에이전트·역할이면 한 번에) ${left}`
       else if (open.length) next = `step ${open[0].step} 진행 — 먼저 step-start ${open[0].step} ${left}`
       else if (reopened(st))
-        next = `고칠 줄 더하기 — ${reopened(st)}. docs/plan/${m}.md 에 항목마다 맡는 쪽 "고침" 줄(완료 기준 = 그 항목이 리허설에서 통과)을 더하고 step-start`
+        next = `고칠 줄 더하기 — ${reopened(st)}. docs/plan/${m}.md 에 항목마다 맡는 쪽 "고침" 줄(완료 기준 = 그 항목이 리허설에서 통과)을 더하고 step-start${deviceProblems(st, { role: '고침' }).map((p) => `. 먼저: ${p}`).join('')}`
       else {
         const [vs, rp] = [verifyStatus(st), partOff('review-must') ? [] : reviewProblems(st)]
         next = rp.length ? `${m} step 이 모두 끝났습니다. 먼저 ${rp[0]}. 고칠 것은 표에 고침 줄을 더한다` : vs.problems.length ? `${m} step 이 모두 끝났습니다. 먼저 바깥 정답 검증기 — ${vs.problems[0]}. 실패하면 고칠 step 을 표에 더한다` : `${m} step 이 모두 끝났습니다. 장면 확인으로 넘어갑니다 (advance check)`

@@ -7,6 +7,7 @@ import { stepGate } from './gates.mjs'
 import { partOff } from './parts.mjs'
 import { featureProblems } from './check.mjs'
 import { activeRows, inScope, isActive, isFeatureRole, isTestRole, readPlan, writeStatus } from './plan.mjs'
+import { deviceProblems } from './scene.mjs'
 import { appendLog, readEvents, saveState } from './state.mjs'
 import { leftWorktrees } from './worktree.mjs'
 
@@ -14,6 +15,8 @@ export function cmdStepStart({ pos }) {
   const stepId = pos[0]
   if (!stepId) fail('사용법: step-start <step>', 2)
   const { st, plan, row } = stepGate('step-start', stepId)
+  const dp = deviceProblems(st, row)
+  if (dp.length) appendLog('gate_blocked', st, { target: 'device-seen', step: stepId, problems: dp }), fail(`[관문] step-start ${stepId} 를 할 수 없습니다. 빠진 것:\n  - ${dp[0]}`)
   appendLog('gate_passed', st, { target: 'step-start', step: stepId })
   if (!isActive(row.status)) writeStatus(plan, row, '⏳ 진행 중')
   st.step = stepId

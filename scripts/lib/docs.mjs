@@ -1,6 +1,7 @@
 // 문서 읽기: 기획서 docs/PLAN.md 한 장(BRIEF·ROADMAP 을 대신한다)과 시제품 결정 카드.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 import { loadConfig } from './config.mjs'
 import { F, read, today } from './core.mjs'
 
@@ -52,6 +53,14 @@ export function readSheet() {
   }
   const living = section(t, /살아\s*있는\s*세\s*줄/)
   return { text: t, scenes, ms, marks, living, grade: field(living, '계획\\s*밖\\s*결정')?.split(/\s*[·(]/)[0] || null }
+}
+
+// 장면마다 고침 줄("- 고침(M8, 본 것: …): …"): 장면 아래와 docs/scenes/<번호>.md 의 것(같은 줄은 한 번). 닫기 안내가 고친 횟수를 세고(3번 이상이면 설계를 다시 볼지 묻게, 막지 않음), 주인 기기 증거 관문이 "본 것:" 을 본다.
+export const fixLines = (sh = readSheet()) => (sh?.scenes ?? []).map((s) => ({ id: s.id, lines: [...new Set([...s.body, ...(read(path.join(F.scenes, `${s.id}.md`)) ?? '').split('\n')].filter((l) => /^\s*[-*]\s*고침\s*[(（]/.test(l)).map((l) => l.trim()))] }))
+export function fixCountLine(m, sh) {
+  const now = fixLines(sh).filter((s) => s.lines.some((l) => new RegExp(`\\b${m}\\b`).test(l)))
+  const many = now.filter((s) => s.lines.length >= 3).map((s) => s.id).join(', ')
+  return now.length ? `고친 횟수(코드가 셈, 장면의 "- 고침(" 줄): ${now.map((s) => `${s.id} ${s.lines.length}번`).join(' · ')}. ${many ? `${many} 은(는) 3번 이상 고쳤습니다 — 덧대기보다 그 장면 설계를 다시 볼 때인지 주인에게 한 줄 묻는다. ` : ''}` : ''
 }
 
 // 승인 전에 채울 것. 관문은 보지 않고 status 의 "다음 할 일"만 이것을 알려 준다.
