@@ -1,4 +1,5 @@
 // 밤샘 자율: 미리 승인한 뒤 마일스톤의 기능 목록(plan approve)과 사람 장면 판정 대기 목록.
+import { deferredText } from './check.mjs'
 import { autonomyOn } from './config.mjs'
 import { fail, now, out } from './core.mjs'
 import { nextOpenMilestone, readSheet, startProblems } from './docs.mjs'
@@ -27,7 +28,7 @@ export const pendingText = (st) =>
   pendingScenes(st)
     .map((id) => {
       const sl = st.gates.scene_pending[id].stale ?? []
-      return `${id}${sl.length ? ` — 에이전트 판정으로 고친 시험 ${sl.length}건이 붙어 있습니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}\n` : ''}`
+      return `${id}${sl.length ? ` — 에이전트 판정으로 고친 시험 ${sl.length}건이 붙어 있습니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}\n` : ''}${deferredText(id)}`
     })
     .join(', ')
 

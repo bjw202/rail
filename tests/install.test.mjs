@@ -156,6 +156,12 @@ describe('설치', () => {
     assert.equal(read(root, 'CLAUDE.md'), '# 내 앱 — 개발 메모\n- 무엇: 채운 한 줄\n')
   })
 
+  test('예산 설정(autonomy.budget)이 있는 레포에는 이 판에서 예산 규칙이 빠졌다고 한 줄 알리고, 없으면 알리지 않는다', () => {
+    const root = repo()
+    put(root, '.rail/config.json', JSON.stringify({ autonomy: { mode: 'on', budget: { costCommand: 'node cost.mjs' } } }))
+    assert.match(install(root).out, /\[알림\] 이 판에서 예산 규칙\(autonomy\.budget\)은 빠졌습니다/)
+    assert.doesNotMatch(install(repo()).out, /예산 규칙/)
+  })
   test('이미 CLAUDE.md 가 있는 레포는 처음 설치 때도 건드리지 않는다', () => {
     const root = repo()
     put(root, 'CLAUDE.md', '# 원래 있던 메모\r\n- 규칙 하나\r\n')

@@ -28,7 +28,7 @@ function parseArgs(argv) {
     const a = argv[i]
     if (a.startsWith('--')) {
       const k = a.slice(2)
-      const bool = ['json', 'hook', 'replace', 'scene', 'precheck', 'budget', 'force', 'compact', 'self-fix'].includes(k)
+      const bool = ['json', 'hook', 'replace', 'scene', 'precheck', 'force', 'compact', 'self-fix'].includes(k)
       flags[k] = bool ? true : argv[++i]
     } else pos.push(a)
   }

@@ -18,7 +18,7 @@
 - 기획서(맨 위 네 줄, 성공 장면, 첫날 실패 장면, 마일스톤 지도)에 "맞음" 또는 고칠 문장 말하기. 이것이 승인입니다.
 - 착수 전 결정에서 후보 하나 고르기("B"만, "추천대로"도 됩니다). 가정 시험 결과의 감수할 점을 받아들일지 답하기. "미룸"·"판단 보류"는 기한이 있어야 하고, 기한이 지나면 다시 묻습니다.
 - 기능 목록(step 표)이 나오면 "시작"이라고 말하기(자율 모드면 묻지 않습니다). 밤새 맡길 때는 다음 마일스톤 2~3개의 기능 목록을 한꺼번에 승인할 수 있습니다(`plan approve`).
-- 마일스톤 끝에 리허설 결과(스크린샷과 통과 수)를 보고, 됨/안 됨과 본 것 한 줄 남기기. 자율 모드로 넘어간 마일스톤은 "장면 판정 대기"에 남아 있으니 돌아와서 차례로 답합니다.
+- 마일스톤 끝에 리허설 결과(스크린샷과 통과 수)와 마지막 리뷰에서 미룬 것(까닭과 함께)을 보고, 됨/안 됨과 본 것 한 줄 남기기. 자율 모드로 넘어간 마일스톤은 "장면 판정 대기"에 남아 있으니 돌아와서 차례로 답합니다.
 - 커밋은 묻지 않습니다. 검사 명령이 통과하고 바뀐 파일이 그 step 의 범위 안이면, 리더가 그 step 의 파일만 로컬 커밋합니다(푸시 안 함, `.rail/config.json` 의 `commitPolicy` 가 `auto-local`). 커밋마다 묻게 하려면 "커밋마다 물어봐"라고 말하세요. 묻지 않고 커밋해도 자율 모드는 켜지지 않습니다.
 - 커밋 정책(커밋마다 묻기 / 묻지 않고 로컬 커밋), 자율 모드 켜고 끄기, 부품 하나 꺼 보기, 작업자마다 worktree 쓰기(`isolation`)는 리더 세션에 직접 말할 때만 바뀝니다. 남이 전한 말로는 바뀌지 않습니다.
 
@@ -34,13 +34,13 @@
 `[관문] ... 로 갈 수 없습니다. 빠진 것: ...` 과 `돌아갈 단계` 가 나옵니다. 빠진 것을 채우면 됩니다. 관문을 피하려고 `state.json` 을 손으로 고치지 마세요. 레일이 틀렸다고 느끼면 그 말을 하세요. `rail_edit` 로 기록하고 고칩니다.
 
 ## 자율 모드
-`.rail/config.json` 의 `autonomy.mode` 가 `on` 이고 커밋 정책이 `auto-local` 이면, 리더는 턴마다 `next` 를 불러 멈춤 규칙(done, human, busy, same_failure, budget, off)을 봅니다. Orca 자동화는 `next --precheck` 의 종료 코드(할 일 있음 0, done 10, human 11, budget 12, same_failure 13, busy 14, error 15, off 16)를 보고 리더를 깨웁니다. 예산 규칙은 `autonomy.budget.costCommand` 가 비용을 잴 때만 쓰고, 비어 있으면 `status` 에 경고 한 줄만 냅니다.
+`.rail/config.json` 의 `autonomy.mode` 가 `on` 이고 커밋 정책이 `auto-local` 이면, 리더는 턴마다 `next` 를 불러 멈춤 규칙(done, human, busy, same_failure, off)을 봅니다. Orca 자동화는 `next --precheck` 의 종료 코드(할 일 있음 0, done 10, human 11, same_failure 13, busy 14, error 15, off 16)를 보고 리더를 깨웁니다. 예산 규칙은 없습니다.
 
 ## 파일
-`CLAUDE.md`(모든 세션이 처음 읽는 짧은 개발 메모, 기획서 승인 뒤 빈칸을 채우고 사람이 승인한 배운 규칙을 쌓음), `docs/PLAN.md`(기획서, 틀은 `.rail/plan/template.md`), `docs/plan/refs/`(참고 서랍), `docs/plan/Mx.md`(지금 마일스톤의 step 표), `docs/decisions/D-xx.md`(시제품 카드), `.rail/trial/`(가정 시험 틀과 버리는 코드), `.rail/state.json`(위치), `.rail/config.json`(검사 명령, 커밋 정책, 자율 모드와 예산, 보험 부품과 꺼 둔 부품), `.rail/test-baseline.json`(잠긴 시험 파일 목록), `.rail/review/`, `.rail/rehearsal/Mx/`(리허설 결과와 스크린샷), `.rail/check/`(확인 지시서 틀과 결과), `.rail/stale/`(낡은 시험 판정), `.rail/proto/`(시제품), `.rail/reference/Mx/`(기준 화면), `.rail/log.jsonl`(사건 기록 — 레일의 효과를 재는 자료).
+`CLAUDE.md`(모든 세션이 처음 읽는 짧은 개발 메모, 기획서 승인 뒤 빈칸을 채우고 사람이 승인한 배운 규칙을 쌓음), `docs/PLAN.md`(기획서 목차, 틀은 `.rail/plan/template.md`), `docs/scenes/Sx.md`(장면 상세: 고침 이력·깨지는 경우), `.claude/rules/<이름>.md`(그 경로 파일을 만질 때만 읽히는 규칙), `docs/plan/refs/`(참고 서랍), `docs/plan/Mx.md`(지금 마일스톤의 step 표), `docs/decisions/D-xx.md`(결정 상세·시제품 카드), `.rail/trial/`(가정 시험 틀과 버리는 코드), `.rail/state.json`(위치), `.rail/config.json`(검사 명령, 커밋 정책, 자율 모드, 크기 한도 `sizeKB`, 보험 부품과 꺼 둔 부품), `.rail/test-baseline.json`(잠긴 시험 파일 목록), `.rail/review/`(마지막 리뷰의 must 마다 고침 `fixed` 또는 미룸 `deferred`), `.rail/rehearsal/Mx/`(리허설 결과와 스크린샷), `.rail/check/`(확인 지시서 틀과 결과), `.rail/stale/`(낡은 시험 판정), `.rail/proto/`(시제품), `.rail/reference/Mx/`(기준 화면), `.rail/log.jsonl`(사건 기록 — 레일의 효과를 재는 자료).
 
 ## 훅
-세션을 열 때 위치 세 줄 보여 주기, 이미 있는 시험 파일과 `fixtures/` 고치기 막기(우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 Claude 를 띄우기), 멈추기 전 마무리 검사(`checkCommand` 가 비면 건너뜀), 압축 직전 요약 지시와 압축 직후 이어받기 안내.
+세션을 열 때 위치 세 줄 보여 주기, 이미 있는 시험 파일과 `fixtures/` 고치기 막기(우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 Claude 를 띄우기, 허락받은 작업자는 허락에 든 파일만), 멈추기 전 마무리 검사(`checkCommand` 가 비면 건너뜀), 압축 직전 요약 지시와 압축 직후 이어받기 안내.
 
 ## 검사 명령 쓰기
-`checkCommand`, `verify` 의 `command`, `autonomy.budget.costCommand` 는 셸에서 돕니다. Windows 에서는 cmd.exe 라 작은따옴표가 따옴표로 먹지 않으니, 따옴표는 큰따옴표로 쓰세요(JSON 안에서는 `\"`).
+`checkCommand`, `verify` 의 `command` 는 셸에서 돕니다. Windows 에서는 cmd.exe 라 작은따옴표가 따옴표로 먹지 않으니, 따옴표는 큰따옴표로 쓰세요(JSON 안에서는 `\"`).

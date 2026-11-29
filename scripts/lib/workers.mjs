@@ -7,6 +7,7 @@ import { readCheck } from './check.mjs'
 import { autonomyOn, workerModel } from './config.mjs'
 import { isSettled, orca } from './orca.mjs'
 import { isActive, isDone, readPlan } from './plan.mjs'
+import { RULES_MARK, rulesText } from './rules.mjs'
 import { staleGrant } from './stale.mjs'
 import { appendLog, loadState, readEvents, sleepMs, withLock } from './state.mjs'
 import { createWorktree, isolated, leftWorktrees, mergeWorktree, removeWorktree } from './worktree.mjs'
@@ -70,15 +71,19 @@ export function chooseSplit(layout, leader, workerTerms) {
 // Orca 창에 넣는 작업자 명령. 셸 문법이 다르므로 Windows 는 PowerShell(5.1·7), 그 밖은 sh 계열(bash·zsh)로 쓴다.
 // 작업자는 무인 진행을 위해 권한 확인을 끄고 뜬다(README "안전장치").
 export const shq = (s, win = WIN) => (win ? `'${String(s).replace(/'/g, "''")}'` : `'${String(s).replace(/'/g, `'\\''`)}'`)
+// testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1).
 export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus' } = {}) {
-  const pre = `${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${testEdit ? (win ? "$env:RAIL_ALLOW_TEST_EDIT='1'; " : 'RAIL_ALLOW_TEST_EDIT=1 ') : ''}`
+  const v = testEdit === true ? '1' : Array.isArray(testEdit) && testEdit.length ? shq(testEdit.join(','), win) : null
+  const pre = `${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`
   if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false`
   return `${pre}claude --model ${/^[\w.-]+$/.test(model) ? model : shq(model, win)} --dangerously-skip-permissions --name ${shq(name, win)}`
 }
 const EXT = WIN ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : ['']
 export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).some((d) => d && EXT.some((x) => fs.existsSync(path.join(d, bin + x))))
+// 시험 파일처럼 보이는 경로(허락 질문·확인 기록에서 고쳐도 되는 파일을 고른다). .rail/ 의 재현 시험은 뺀다.
+const testPaths = (text) => [...new Set(String(text).match(/[\w.-]+(?:\/[\w.-]+)+|[\w-]+\.(?:test|spec)\.\w+/g) ?? [])].filter((f) => isTestPath(f) && !f.startsWith('.rail/'))
 // 이 마일스톤에서 step 이름과 시험 고치기(RAIL_ALLOW_TEST_EDIT 또는 "시험 고치")가 든 질문에 사람이 허락했으면
-// { at, by: 'human' }. 허락은 "네·맞음" 같은 답, 또는 질문 보기 가운데 "시험 고치"가 적힌 보기의 기호(A 등) 답이다(그 말이 없는 보기의 기호는 허락이 아니다).
+// { at, by: 'human', files: 질문에 적힌 시험 파일 }(파일이 없으면 허락하지 않는다). 허락은 "네·맞음" 같은 답, 또는 질문 보기 가운데 "시험 고치"가 적힌 보기의 기호(A 등) 답이다(그 말이 없는 보기의 기호는 허락이 아니다).
 // 허락 한 번에 작업자 하나다(그 뒤 test_edit 로 띄운 worker_start 가 있으면 다 쓴 것).
 // 사람 허락이 없으면 이번 마일스톤에 생긴 시험(newTestGrant), 그다음 staleTests 가 agent 면 판정 작업자의 판정을 본다(stale.mjs: 허락 또는 { refused }).
 const picked = (q, a) => { const k = a.match(/^([A-Z])(?![\w-])/i)?.[1].toUpperCase(); return !!k && q.split(/(?:^|[\s(/·,])(?=[A-Z][\s).:：])/).some((p) => p.startsWith(k) && /^[A-Z][\s).:：]/.test(p) && /시험\s*고치/.test(p)) }
@@ -89,10 +94,11 @@ export function testEditGrant(st, step) {
   for (const e of ev) {
     const a = unquote(e.text ?? '')
     if (e.event === 'human_answer' && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(e.q) && named.test(e.q))
-      grant = (/^(?:허락|고쳐|고치|진행|네|예|응|맞|좋|그래|해|ok|yes)/i.test(a) || picked(e.q, a)) && !/아니|안\s*(?:돼|되|됨|해)|말(?:아|고|자)|하지\s*마|다른\s*방법|거절/.test(a) ? e.t : null
+      grant = (/^(?:허락|고쳐|고치|진행|네|예|응|맞|좋|그래|해|ok|yes)/i.test(a) || picked(e.q, a)) && !/아니|안\s*(?:돼|되|됨|해)|말(?:아|고|자)|하지\s*마|다른\s*방법|거절/.test(a) ? { at: e.t, files: testPaths(new Set(e.q.match(/\bM\d+-[\w-]+/g)).size > 1 ? e.q.split(/(?=\bM\d+-[\w-]+)/).filter((x) => named.test(x)).join(' ') : e.q) } : null
     else if (e.event === 'worker_start' && e.step === step && e.test_edit) grant = null
   }
-  return grant ? { at: grant, by: 'human' } : newTestGrant(step, ev) ?? staleGrant(st, step, ev)
+  if (grant && !grant.files.length) return { refused: `사람이 허락한 질문(${grant.at})에 고칠 시험 파일 경로가 없어 허락하지 않습니다. "${step} 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" 꼴로 파일을 넣어 다시 묻는다` }
+  return grant ? { ...grant, by: 'human' } : newTestGrant(step, ev) ?? staleGrant(st, step, ev)
 }
 // 고침 작업자 <step>-fix: 확인 기록(.rail/check/<step>.json)의 must 가 가리킨 시험 파일이 이번 마일스톤에 처음 생겼으면(아직 장면 판정 전, git 에 처음 들어간 때가 마일스톤 시작 뒤이거나 아직 커밋 전)
 // 사람에게 묻지 않고 그 작업자 하나에 한 번 허락한다. 그 밖의 시험은 지금 규칙(사람 허락, 판정)대로다.
@@ -101,7 +107,7 @@ function newTestGrant(step, ev) {
   const start = Date.parse(ev.find((e) => e.event === 'stage_advance' && e.to === 'milestone')?.t ?? '') / 1000
   if (!c?.must?.length || !(start > 0) || ev.some((e) => e.event === 'worker_start' && e.step === step && e.test_edit)) return null
   const born = (f, r = gitIn(['log', '--diff-filter=A', '--format=%ct', '--', f])) => (r.ok ? Number(r.out.trim().split('\n').pop() || Infinity) : 0)
-  const files = [...new Set(JSON.stringify(c.must).match(/[\w.-]+(?:\/[\w.-]+)+|[\w-]+\.(?:test|spec)\.\w+/g) ?? [])].filter((f) => isTestPath(f) && !f.startsWith('.rail/') && fs.existsSync(path.join(ROOT, f)) && born(f) >= start)
+  const files = testPaths(JSON.stringify(c.must)).filter((f) => fs.existsSync(path.join(ROOT, f)) && born(f) >= start)
   return files.length ? { at: new Date(start * 1000).toISOString(), by: 'new-test', files } : null
 }
 // 일 이름: --name, 없으면 명세의 첫 "# " 제목(step 으로 시작하지 않으면 앞에 붙인다), 없으면 "<step> <role>".
@@ -166,9 +172,12 @@ export function workerStart(steps, flags, usage) {
     if (p.grant?.refused) out(`[시험 고치기] ${p.step}: ${p.grant.refused}`)
     if (g?.by === 'stale' && !read(p.spec).includes(`(판정 ${g.file}, ${g.at})`))
       fs.appendFileSync(p.spec, `\n\n## 고쳐도 되는 시험 줄 (레일이 붙임, 판정 ${g.file}, ${g.at})\n${g.lines.map((l) => `- ${l.file}:${l.line} — ${l.changed_by} 로 바뀐 동작(옛 값: ${l.pinned})`).join('\n')}\n이 줄들만 새 동작에 맞게 고친다. 판정 파일의 keep 줄과 다른 시험은 고치지 말고, 걸리면 코드를 고치거나 worker_done 에 까닭을 적는다.\n`)
-    if (g?.by === 'new-test' && !read(p.spec).includes('(이번 마일스톤에 생긴 시험)'))
-      fs.appendFileSync(p.spec, `\n\n## 고쳐도 되는 시험 (레일이 붙임, 이번 마일스톤에 생긴 시험)\n${g.files.map((f) => `- ${f}`).join('\n')}\n확인 기록의 must 가 가리킨 이 파일만 고친다. 다른 시험은 고치지 말고, 걸리면 코드를 고치거나 worker_done 에 까닭을 적는다.\n`)
-    const cmd = agentCommand(agent, p.name, !!g, { cd: wt?.worktree, model: workerModel(role) })
+    const why = g?.by === 'new-test' ? '이번 마일스톤에 생긴 시험' : `사람 허락 ${g?.at}`
+    if (g && g.by !== 'stale' && !read(p.spec).includes(`(레일이 붙임, ${why})`))
+      fs.appendFileSync(p.spec, `\n\n## 고쳐도 되는 시험 (레일이 붙임, ${why})\n${g.files.map((f) => `- ${f}`).join('\n')}\n${g.by === 'new-test' ? '확인 기록의 must 가 가리킨 ' : '허락에 든 '}이 파일만 고친다(시험 잠금 훅이 다른 시험은 막는다). 다른 시험이 걸리면 코드를 고치거나 worker_done 에 까닭을 적는다.\n`)
+    const rules = role === 'final-review' && agent === 'codex' && !read(p.spec).includes(RULES_MARK) ? rulesText(loadState().milestone) : ''
+    if (rules) fs.appendFileSync(p.spec, `\n\n## 이 변경에 걸리는 규칙 ${RULES_MARK}\n${rules}\n`)
+    const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role) })
     // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
     const made = withLock(() => {
       const st = loadState()
@@ -236,10 +245,10 @@ export function workerStart(steps, flags, usage) {
     }
     withLock(() => {
       const st = loadState()
-      const data = { step: p.step, agent, role, terminal: term, dispatch, name: p.name, spec: path.relative(ROOT, p.spec).split(path.sep).join('/'), via: 'worker start', ...(wt ? { worktree: wt.worktree, branch: wt.branch } : {}), ...(g ? { test_edit: true, allowed_at: g.at, allowed_by: g.by, ...(g.by === 'stale' ? { stale_file: g.file, judged_by: g.judge, stale_lines: g.lines } : {}), ...(g.files ? { new_tests: g.files } : {}) } : {}) }
+      const data = { step: p.step, agent, role, terminal: term, dispatch, name: p.name, spec: path.relative(ROOT, p.spec).split(path.sep).join('/'), via: 'worker start', ...(wt ? { worktree: wt.worktree, branch: wt.branch } : {}), ...(g ? { test_edit: true, allowed_at: g.at, allowed_by: g.by, test_files: g.files, ...(g.by === 'stale' ? { stale_file: g.file, judged_by: g.judge, stale_lines: g.lines } : {}), ...(g.by === 'new-test' ? { new_tests: g.files } : {}) } : {}) }
       appendLog('worker_start', st, data)
     })
-    out(`[작업자] ${p.step} 시작 — ${agent}, ${role}, 창 ${term} (${made.how}), 일 ${dispatch}, 이름 "${p.name}"${made.tab ? `\n[새 탭] 리더 탭을 나누지 못해 새 탭 "${p.name}" 에 띄웠습니다. 주인에게 이 탭 이름을 한 줄로 알린다` : ''}${wt ? ` · worktree ${wt.worktree} (브랜치 ${wt.branch})${wt.untracked.length ? `\n[경고] main 의 커밋 안 된 새 파일은 worktree 에 없습니다: ${wt.untracked.join(', ')}` : ''}` : ''}${g ? (g.by === 'stale' ? ` · 판정으로 허락한 시험 고치기(RAIL_ALLOW_TEST_EDIT=1, ${g.file}, 줄 ${g.lines.length}개)` : g.files ? ` · 이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기(RAIL_ALLOW_TEST_EDIT=1, ${g.files.join(', ')})` : ` · 사람이 허락한 시험 고치기(RAIL_ALLOW_TEST_EDIT=1, ${g.at} 답)`) : ''}`)
+    out(`[작업자] ${p.step} 시작 — ${agent}, ${role}, 창 ${term} (${made.how}), 일 ${dispatch}, 이름 "${p.name}"${made.tab ? `\n[새 탭] 리더 탭을 나누지 못해 새 탭 "${p.name}" 에 띄웠습니다. 주인에게 이 탭 이름을 한 줄로 알린다` : ''}${wt ? ` · worktree ${wt.worktree} (브랜치 ${wt.branch})${wt.untracked.length ? `\n[경고] main 의 커밋 안 된 새 파일은 worktree 에 없습니다: ${wt.untracked.join(', ')}` : ''}` : ''}${g ? ` · ${g.by === 'stale' ? `판정으로 허락한 시험 고치기(${g.file}, 줄 ${g.lines.length}개` : g.by === 'new-test' ? '이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기(' : `사람이 허락한 시험 고치기(${g.at} 답, `}이 파일만: ${g.files.join(', ')})` : ''}`)
   }
   if (failed) process.exitCode = 1
 }

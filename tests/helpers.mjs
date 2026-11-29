@@ -8,7 +8,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const RAIL = path.resolve(HERE, '../scripts/rail.mjs')
 // 작업자 명령의 셸 문법은 플랫폼마다 다르다(workers.mjs agentCommand). 시험은 지금 플랫폼의 꼴을 기대한다.
 export const WIN = process.platform === 'win32'
-export const TEST_EDIT_ENV = WIN ? "$env:RAIL_ALLOW_TEST_EDIT='1'; " : 'RAIL_ALLOW_TEST_EDIT=1 '
+// 허락받은 작업자 명령 앞: 허락에 든 시험 파일만(쉼표로 가름).
+export const testEditEnv = (...files) => (WIN ? `$env:RAIL_ALLOW_TEST_EDIT='${files.join(',')}'; ` : `RAIL_ALLOW_TEST_EDIT='${files.join(',')}' `)
 export const q = (s) => (WIN ? `'${s.replace(/'/g, "''")}'` : `'${s}'`)
 export const HOOKS = path.resolve(HERE, '../hooks')
 

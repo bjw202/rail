@@ -18,11 +18,12 @@ export const PARTS = [
   { id: 'gate:order', fixed: true, name: '단계 순서 검사 (decide·milestone·check·step-done)', ran: (e) => gateEv(e, ...ORDER_TARGETS), blocked: (e) => e.event === 'gate_blocked' && ORDER_TARGETS.includes(e.target) },
   { id: 'gate:close', name: '관문 close (장면 확인 관문)', ran: (e) => gateEv(e, 'close'), blocked: (e) => e.event === 'gate_blocked' && e.target === 'close' },
   { id: 'feature-check', name: '기능 확인 (확인 기록 없이 기능 step 을 끝내지 않음)', ran: (e) => gateEv(e, 'feature-check'), blocked: (e) => e.event === 'gate_blocked' && e.target === 'feature-check', found: mustChecks },
+  { id: 'review-must', name: '마지막 리뷰 must 처리 (고침·미룸 없이 장면 확인으로 가지 않음)', ran: null, blocked: (e) => e.event === 'gate_blocked' && e.target === 'check' && (e.problems ?? []).some((p) => p.startsWith('마지막 리뷰')) },
   { id: 'guard-tests', name: '시험 잠금 훅', ran: null, blocked: (e) => e.event === 'hook_blocked' },
   { id: 'stop-check', name: '마무리 검사 훅 (붙잡음)', ran: null, blocked: (e) => e.event === 'hook_held' },
   { id: 'verify', evidence: true, name: '검증기', ran: (e) => e.event === 'verify_run', blocked: (e) => e.event === 'verify_run' && e.ok === false },
   { id: 'rehearsal', evidence: true, name: '장면 리허설 관문', ran: (e) => gateEv(e, 'scene', 'rehearsal-record'), blocked: (e) => e.event === 'gate_blocked' && ['scene', 'rehearsal-record'].includes(e.target) },
-  ...['human', 'busy', 'same_failure', 'budget'].map((c) => ({ id: `stop:${c}`, auto: true, name: `자율 멈춤 규칙 (${c})`, ran: null, blocked: (e) => e.event === 'autonomy_stop' && e.code === c }))
+  ...['human', 'busy', 'same_failure'].map((c) => ({ id: `stop:${c}`, auto: true, name: `자율 멈춤 규칙 (${c})`, ran: null, blocked: (e) => e.event === 'autonomy_stop' && e.code === c }))
 ]
 export const PART_IDS = PARTS.map((p) => p.id)
 export const FIXED = PARTS.filter((p) => p.fixed).map((p) => p.id)

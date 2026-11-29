@@ -38,8 +38,8 @@ export function staleGrant(st, step, ev) {
   if (!j.stale.length) return { refused: '판정이 모두 keep 입니다. 시험은 그대로 두고 코드를 고칩니다' }
   const files = new Set([...used, ...j.stale.map((l) => l.file)])
   if (files.size > STALE_MAX)
-    return { refused: `이번 마일스톤에서 판정으로 허락할 시험 파일이 ${files.size}개라 한도 ${STALE_MAX}개를 넘습니다. 사람에게 묻습니다: ask "${step} 에서 시험 고치기를 허락할까요? (그 줄과 까닭)" --kind approve` }
-  return { at: judge.t, by: 'stale', file: rel(step), judge: judge.dispatch ?? null, lines: j.stale.map(({ file, line, pinned, changed_by }) => ({ file, line, pinned, changed_by })) }
+    return { refused: `이번 마일스톤에서 판정으로 허락할 시험 파일이 ${files.size}개라 한도 ${STALE_MAX}개를 넘습니다. 사람에게 묻습니다: ask "${step} 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" --kind approve` }
+  return { at: judge.t, by: 'stale', file: rel(step), judge: judge.dispatch ?? null, files: [...new Set(j.stale.map((l) => l.file))], lines: j.stale.map(({ file, line, pinned, changed_by }) => ({ file, line, pinned, changed_by })) }
 }
 // 이번 마일스톤에서 판정으로 허락해 고친 시험 줄(장면 질문, 닫기 관문, 마지막 리뷰가 본다).
 export const staleList = (st) =>

@@ -11,9 +11,8 @@ import { RAIL, events, git, planDoc, put, runHook, state, tmp } from './helpers.
 const HEAD = '| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |\n|---|---|---|---|---|---|---|\n'
 const DONE = '✅ 끝(2026-11-25) 됨'
 const SHEET = (risks = {}) => planDoc(['M0', 'M1', 'M2', 'M3', 'M4'].map((m) => [m, ...(risks[m] ? [risks[m]] : [])]))
-const BUDGET_OFF = { sinceProgress: { on: false }, milestone: { on: false } }
-const ON = { railVersion: '2.9', commitPolicy: 'auto-local', autonomy: { mode: 'on', budget: BUDGET_OFF } }
-const OFF = { railVersion: '2.9', commitPolicy: 'auto-local', autonomy: { mode: 'off', budget: BUDGET_OFF } }
+const ON = { railVersion: '2.9', commitPolicy: 'auto-local', autonomy: { mode: 'on' } }
+const OFF = { railVersion: '2.9', commitPolicy: 'auto-local', autonomy: { mode: 'off' } }
 const MIN = 60_000
 
 function run(root, args, env = {}) {

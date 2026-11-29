@@ -2,20 +2,23 @@
 // PreToolUse 훅: 이미 있는 시험 파일을 Claude 세션이 고치거나 지우지 못하게 막는다.
 // "이미 있는" = git 이 추적하는 시험 파일, 또는 시험 step 이 끝날 때 찍은 기준선(.rail/test-baseline.json)에 든 파일.
 // 기준선 덕에 커밋 전의 새 시험도 잠긴다. 기준선 파일 자신도 잠근다. 새 시험 파일 만들기는 허용한다.
-// RAIL_ALLOW_TEST_EDIT=1이면 통과한다.
+// RAIL_ALLOW_TEST_EDIT=1 이면 모두 통과한다(사람이 손으로 띄운 세션). 파일 목록(쉼표로 가름)이면 그 파일만 통과한다(worker start 가 허락받은 작업자에게 붙인다).
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { BASELINE, WIN, baselineFiles, caseKey, git, isTestPath, railLog, readStdinJson, repoRoot, toRepoRel } from './lib.mjs'
 
+const ALLOW = process.env.RAIL_ALLOW_TEST_EDIT ?? ''
+const allowed = new Set(ALLOW.split(',').map((f) => caseKey(f.trim().replace(/\\/g, '/').replace(/^\.\//, ''))).filter(Boolean))
+
 const HINT =
   '이미 있는 시험 파일과 fixtures/ 는 구현 작업자가 고치지 않는다. 시험이 틀렸다고 보면 고치지 말고 worker_done에 까닭을 적어라(레일 관문 규칙). ' +
-  '리더나 주인이 고쳐야 할 때는 환경 변수 RAIL_ALLOW_TEST_EDIT=1로 우회한다.'
+  '허락받은 작업자는 허락에 든 파일만 고칠 수 있다. 리더나 주인이 고쳐야 할 때는 환경 변수 RAIL_ALLOW_TEST_EDIT=1로 우회한다.'
 
 // 기준선에 든 파일 중 spec(파일 또는 폴더)에 걸리는 것. 기준선 파일이 있으면 그 자신도 포함한다.
 function inBaseline(root, spec) {
   if (!existsSync(path.join(root, BASELINE))) return null
   const list = [...baselineFiles(root), BASELINE].map(caseKey)
-  return list.find((f) => spec === '.' || f === spec || f.startsWith(spec.replace(/\/$/, '') + '/')) ?? null
+  return list.find((f) => !allowed.has(f) && (spec === '.' || f === spec || f.startsWith(spec.replace(/\/$/, '') + '/'))) ?? null
 }
 
 // git이 추적하거나 스테이징한 파일 목록(인덱스) 중 pathspec에 맞는 것. Windows 에서는 대소문자를 가리지 않는다(:(icase)).
@@ -29,7 +32,7 @@ function tracked(root, spec, literal) {
 function lockedFile(root, cwd, filePath) {
   if (!filePath) return null
   const rel = toRepoRel(root, cwd, filePath)
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return null
+  if (rel.startsWith('..') || path.isAbsolute(rel) || allowed.has(rel)) return null
   if (inBaseline(root, rel) === rel) return rel
   if (!isTestPath(rel)) return null
   return tracked(root, rel, true).length > 0 ? rel : null
@@ -156,7 +159,7 @@ function lockedWord(root, cwd, word, ps) {
   const rel = toRepoRel(root, cwd, ps ? word.replace(/\\/g, '/') : word)
   if (rel.startsWith('..') || path.isAbsolute(rel)) return null
   const spec = rel === '' ? '.' : rel
-  return tracked(root, spec, false).find(isTestPath) ?? inBaseline(root, spec)
+  return tracked(root, spec, false).find((f) => isTestPath(f) && !allowed.has(f)) ?? inBaseline(root, spec)
 }
 
 // ps: PowerShell 도구의 명령(이스케이프는 `, 경로의 \ 는 구분자). heredoc 은 Bash 에만 있다.
@@ -193,7 +196,7 @@ async function main() {
   if (!root) return
   const tool = input.tool_name
   const ti = input.tool_input ?? {}
-  if (process.env.RAIL_ALLOW_TEST_EDIT === '1') return
+  if (ALLOW === '1') return
   let hit = null
   if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit') hit = lockedFile(root, cwd, ti.file_path)
   else if (tool === 'NotebookEdit') hit = lockedFile(root, cwd, ti.notebook_path ?? ti.file_path)

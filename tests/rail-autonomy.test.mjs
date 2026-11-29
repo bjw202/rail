@@ -1,5 +1,5 @@
 // 레일 2.2판 시험: 자율 모드 정책(사람만, 커밋 정책 auto-local 일 때만), 시작 승인 없는 step 시작(auto_start),
-// next 의 멈춤 까닭(done, human, busy, same_failure, off, budget, error)과 --precheck 종료 코드, autonomy_stop 은 바뀔 때만,
+// next 의 멈춤 까닭(done, human, busy, same_failure, off, error)과 --precheck 종료 코드, autonomy_stop 은 바뀔 때만,
 // worker start/done 이 가짜 Orca CLI 를 workers.md 차례대로 부르고 기록을 남김, 동시에 불려도 잠금으로 기록이 깨지지 않음.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
@@ -10,7 +10,6 @@ import { GOOD_PLAN, RAIL, denied, events, git, makeRepo, planDoc, put, q, runHoo
 
 const HEAD = '| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |\n|---|---|---|---|---|---|---|\n'
 const PLAN = planDoc([['M0']])
-const ON = { commitPolicy: 'auto-local', autonomy: { mode: 'on' } }
 
 // 바깥 세션 정보와 진짜 Orca 를 지운 환경으로 rail.mjs 를 부른다.
 function cleanEnv(extra = {}) {
@@ -45,12 +44,7 @@ function milestoneRoot(config = {}, rows = ['| M0-1 | 구현 | 일 | src/a.mjs |
   put(root, 'docs/plan/M0.md', `# M0\n\n${HEAD}${rows.join('\n')}\n`)
   return root
 }
-// 가짜 비용 명령: 끝이 정해진 구간(지난 마일스톤)은 past, 끝이 열린 구간(지금까지)은 open 달러를 낸다.
-function fakeCost(root, past, open) {
-  put(root, 'fake-cost.mjs', `import { readFileSync } from 'node:fs'\nconst { intervals } = JSON.parse(readFileSync(0, 'utf8'))\nprocess.stdout.write(JSON.stringify({ usd: intervals.map((iv) => (iv.to ? ${past} : ${open})) }))\n`)
-  return `node ${JSON.stringify(path.join(root, 'fake-cost.mjs'))}`
-}
-const budgetConfig = (cmd, rules = {}) => ({ commitPolicy: 'auto-local', autonomy: { mode: 'on', budget: { costCommand: cmd, ...rules } } })
+const ON = { commitPolicy: 'auto-local', autonomy: { mode: 'on' } }
 const next = (root, env) => {
   const r = run(root, ['next', '--json'], env)
   ok(r)
@@ -80,7 +74,6 @@ describe('자율 모드 정책', () => {
     ok(run(root, ['policy', 'set', 'autonomy', 'on', '--said', '자율 모드 켜']))
     const c = JSON.parse(readFileSync(path.join(root, '.rail/config.json'), 'utf8'))
     assert.equal(c.autonomy.mode, 'on')
-    assert.equal(c.autonomy.budget.sinceProgress.usd, 10)
     const pc = events(root).find((e) => e.event === 'policy_change')
     assert.deepEqual([pc.key, pc.from, pc.to, pc.said], ['autonomy.mode', 'off', 'on', '자율 모드 켜'])
     assert.equal(run(root, ['policy', 'set', 'commit', 'ask']).code, 1)
@@ -114,7 +107,7 @@ describe('시작 승인 없는 step 시작', () => {
 
 describe('next 의 멈춤 까닭과 --precheck', () => {
   test('할 일이 있으면 stop 이 null 이고 precheck 는 0 으로 끝나며 한 줄을 낸다', () => {
-    const root = milestoneRoot(budgetConfig(fakeCost(tmp(), 1, 1)))
+    const root = milestoneRoot(ON)
     const res = next(root)
     assert.equal(res.stop, null)
     assert.match(res.action, /M0-1/)
@@ -140,96 +133,35 @@ describe('next 의 멈춤 까닭과 --precheck', () => {
     assert.equal(precheck(root).code, 11)
   })
 
-  test('off: 자율 모드가 꺼져 있으면 비용을 읽지 않고 멈춘다 (종료 코드 16)', () => {
-    const root = milestoneRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'off', budget: { costCommand: 'exit 9' } } })
+  test('off: 자율 모드가 꺼져 있으면 멈춘다 (종료 코드 16)', () => {
+    const root = milestoneRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'off' } })
     const res = next(root)
     assert.equal(res.stop.code, 'off')
-    assert.equal(res.budget, undefined)
     assert.equal(precheck(root).code, 16)
-  })
-
-  test('budget: 마지막 진척 뒤 지출이 상한을 넘으면 멈춘다 (종료 코드 12)', () => {
-    const root = milestoneRoot(budgetConfig(fakeCost(tmp(), 0, 12), { sinceProgress: { on: true, usd: 10 }, milestone: { on: false } }))
-    const res = next(root)
-    assert.equal(res.stop.code, 'budget')
-    assert.match(res.stop.reason, /\$12\.00.*상한 \$10\.00/)
-    assert.equal(res.budget.since_progress.spent, 12)
-    assert.equal(precheck(root).code, 12)
-    const under = milestoneRoot(budgetConfig(fakeCost(tmp(), 0, 9), { milestone: { on: false } }))
-    assert.equal(next(under).stop, null)
-  })
-
-  test('budget: 지금 마일스톤 지출이 지난 마일스톤 비용 중간값의 K배를 넘으면 멈춘다', () => {
-    const make = (open) => {
-      const root = milestoneRoot(budgetConfig(fakeCost(tmp(), 5, open), { sinceProgress: { on: false }, milestone: { on: true, times: 3 } }), undefined, { closed: [] })
-      const t = (h) => `2026-11-24T0${h}:00:00.000Z`
-      put(root, '.rail/log.jsonl', [
-        { t: t(1), event: 'stage_advance', milestone: 'X0' },
-        { t: t(2), event: 'milestone_closed', milestone: 'X0' },
-        { t: t(3), event: 'milestone_closed', milestone: 'X1' }
-      ].map((e) => JSON.stringify(e)).join('\n') + '\n')
-      return root
-    }
-    const over = next(make(16))
-    assert.equal(over.stop.code, 'budget')
-    assert.equal(over.budget.milestone.limit, 15)
-    assert.deepEqual(over.budget.milestone.past.map((p) => p.milestone), ['X0', 'X1'])
-    assert.match(over.stop.reason, /중간값 \$5\.00 의 3배 \$15\.00/)
-    assert.equal(next(make(14)).stop, null)
-  })
-
-  test('budget: 하루 상한은 켰을 때만 본다', () => {
-    const cmd = fakeCost(tmp(), 0, 30)
-    const off = milestoneRoot(budgetConfig(cmd, { sinceProgress: { on: false }, milestone: { on: false } }))
-    assert.equal(next(off).stop, null)
-    const on = milestoneRoot(budgetConfig(cmd, { sinceProgress: { on: false }, milestone: { on: false }, daily: { on: true, usd: 25 } }))
-    assert.equal(next(on).stop.code, 'budget')
-  })
-
-  test('비용을 읽지 못하면 안전한 쪽으로 멈춘다 (error, 종료 코드 15)', () => {
-    for (const cmd of ['exit 3', 'echo not-json', `node -e "process.stdout.write(JSON.stringify({usd:[]}))"`, 'node /nonexistent/cost.mjs']) {
-      const root = milestoneRoot(budgetConfig(cmd))
-      const res = next(root)
-      assert.equal(res.stop?.code, 'error', cmd)
-      assert.match(res.stop.reason, /비용 읽기 실패/)
-      assert.equal(precheck(root).code, 15)
-    }
-  })
-
-  test('비용 명령이 비었으면 예산 규칙을 쓰지 않고 멈추지 않는다. status 는 경고 한 줄을 낸다', () => {
-    const root = milestoneRoot(budgetConfig(''))
-    const res = next(root)
-    assert.equal(res.stop, null)
-    assert.match(res.budget.note, /비용 명령\(autonomy\.budget\.costCommand\)이 비어 예산 규칙을 쓰지 않습니다/)
-    assert.equal(precheck(root).code, 0)
-    assert.match(run(root, ['next']).out, /^할 일: .*\n  비용 명령/)
-    assert.match(run(root, ['status']).out, /\n\[경고\] 비용 명령\(autonomy\.budget\.costCommand\)이 비어/)
-    assert.doesNotMatch(run(milestoneRoot(budgetConfig(fakeCost(tmp(), 0, 1))), ['status']).out, /\[경고\] 비용 명령/)
   })
 
   test('same_failure: 마무리 검사의 같은 실패 지문이 maxSameFailure 번 이어지면 멈춘다 (종료 코드 13)', () => {
     const make = (count) => {
-      const root = milestoneRoot(budgetConfig(fakeCost(tmp(), 0, 0)))
+      const root = milestoneRoot(ON)
       git(root, 'init', '-q')
       put(root, '.git/rail-stop-check.json', JSON.stringify({ failSig: 'abcdef1234', failCount: count }))
       return root
     }
-    const res = next(make(3))
+    const res = next(make(2))
     assert.equal(res.stop.code, 'same_failure')
-    assert.match(res.stop.reason, /3번/)
-    assert.equal(precheck(make(3)).code, 13)
-    assert.equal(next(make(2)).stop, null)
+    assert.match(res.stop.reason, /2번/)
+    assert.equal(precheck(make(2)).code, 13)
+    assert.equal(next(make(1)).stop, null)
   })
 
   test('busy: 다른 세션의 작업 중 표시가 최근이면 멈추고, 오래됐으면 멈추지 않는다 (종료 코드 14)', () => {
-    const cmd = fakeCost(tmp(), 0, 0)
     const at = (min) => new Date(Date.now() - min * 60_000).toISOString()
-    const recent = milestoneRoot(budgetConfig(cmd), undefined, { busy: { who: 'claude:other', at: at(5), cmd: 'status' } })
+    const recent = milestoneRoot(ON, undefined, { busy: { who: 'claude:other', at: at(5), cmd: 'status' } })
     const res = next(recent)
     assert.equal(res.stop.code, 'busy')
     assert.match(res.stop.reason, /claude:other/)
     assert.equal(precheck(recent).code, 14)
-    const old = milestoneRoot(budgetConfig(cmd), undefined, { busy: { who: 'claude:other', at: at(30), cmd: 'status' } })
+    const old = milestoneRoot(ON, undefined, { busy: { who: 'claude:other', at: at(30), cmd: 'status' } })
     assert.equal(next(old).stop, null)
     // 자기 세션의 표시는 next 에서는 멈춤이 아니지만, 바깥에서 보는 precheck 에서는 멈춤이다.
     assert.equal(next(recent, { CLAUDE_CODE_SESSION_ID: 'other' }).stop, null)
@@ -250,7 +182,7 @@ describe('next 의 멈춤 까닭과 --precheck', () => {
   })
 
   test('busy: 닫지 않은 작업자가 있으면 "작업자 진행 중" 으로 멈추고, 닫으면 풀린다', () => {
-    const root = milestoneRoot(budgetConfig(fakeCost(tmp(), 0, 0)))
+    const root = milestoneRoot(ON)
     put(root, '.rail/log.jsonl', JSON.stringify({ t: new Date().toISOString(), event: 'worker_start', milestone: 'M0', step: 'M0-1', agent: 'claude', role: 'impl', terminal: 'term_a', dispatch: 'ctx_a' }) + '\n')
     const res = next(root)
     assert.equal(res.stop.code, 'busy')
@@ -533,26 +465,6 @@ describe('파일 잠금', () => {
     ok(run(root, ['log', 'note'], { RAIL_LOCK_WAIT_MS: '2000' }))
     assert.ok(names(root).includes('note'))
     assert.ok(!existsSync(path.join(root, '.rail/.lock')))
-  })
-})
-
-describe('마무리 검사가 남기는 진척 (시험 통과 수)', () => {
-  test('통과 수가 지난번보다 늘면 passUpAt 을 남기고, next 는 그 시각을 마지막 진척으로 쓴다', () => {
-    const repo = makeRepo()
-    const cache = () => JSON.parse(readFileSync(path.join(repo, '.git/rail-stop-check.json'), 'utf8'))
-    put(repo, 'src/a.mjs', 'c2\n')
-    runHook('stop-check.mjs', { cwd: repo }, { RAIL_STOP_CHECK_CMD: 'node -e "console.log(\'ℹ pass 5\')"' })
-    assert.equal(cache().passCount, 5)
-    assert.equal(cache().passUpAt, undefined)
-    put(repo, 'src/a.mjs', 'c3\n')
-    runHook('stop-check.mjs', { cwd: repo }, { RAIL_STOP_CHECK_CMD: 'node -e "console.log(\'ℹ pass 7\')"' })
-    assert.equal(cache().passCount, 7)
-    const up = cache().passUpAt
-    assert.ok(Date.now() - Date.parse(up) < 60_000)
-    put(repo, '.rail/config.json', JSON.stringify(budgetConfig(fakeCost(tmp(), 0, 1), { milestone: { on: false } })))
-    put(repo, '.rail/state.json', JSON.stringify({ stage: 'milestone', milestone: 'M0', closed: [] }))
-    put(repo, '.rail/log.jsonl', JSON.stringify({ t: '2026-11-24T01:00:00.000Z', event: 'step_done', milestone: 'M0', step: 'M0-1' }) + '\n')
-    assert.equal(next(repo).budget.since_progress.from, up)
   })
 })
 

@@ -79,7 +79,7 @@ describe('빼기 후보', () => {
   test('보험이 아니면서 최근 3개 마일스톤 동안 막지 않은(증거 부품은 돌지 않은) 부품을 뽑는다', () => {
     const u = usageJson(usageRoot())
     assert.deepEqual(u.candidates.window, ['M1', 'M2', 'M3'])
-    assert.deepEqual(u.candidates.list, ['feature-check', 'rehearsal'], '자율 모드가 꺼져 있던 멈춤 규칙과 순서 검사는 후보가 아니다')
+    assert.deepEqual(u.candidates.list, ['feature-check', 'review-must', 'rehearsal'], '자율 모드가 꺼져 있던 멈춤 규칙과 순서 검사는 후보가 아니다')
     for (const ins of ['guard-tests', 'stop-check', 'gate:close']) assert.ok(!u.candidates.list.includes(ins), `${ins} 는 기본 보험이다`)
   })
 

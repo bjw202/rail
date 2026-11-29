@@ -1,6 +1,7 @@
 // 문서 읽기: 기획서 docs/PLAN.md 한 장(BRIEF·ROADMAP 을 대신한다)과 시제품 결정 카드.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { loadConfig } from './config.mjs'
 import { F, read, today } from './core.mjs'
 
 // ---------- 문서 읽기 ----------
@@ -106,6 +107,12 @@ export function unplanned(st, sh = readSheet()) {
   return { id, now: counted[id], total: Object.values(counted).reduce((a, b) => a + b, 0), said: said === undefined ? null : Number(said) }
 }
 export const gradeLine = (g) => g && `이번(${g.id}) ${g.now} · 누적 ${g.total} (코드가 셈${g.said !== null && g.said !== g.total ? `, 기획서에 적은 누적 ${g.said}번과 ${Math.abs(g.total - g.said)} 차이` : ''})`
+// 크기 한도(KB, config 의 sizeKB 로 바꾼다). 늘 읽히는 CLAUDE.md 와 닫을 때마다 다시 쓰는 살아 있는 세 줄은 닫기 관문이 막고(GATED), 나머지는 닫기 안내만. 장면은 하나당.
+export const GATED = ['CLAUDE.md', '살아 있는 세 줄']
+export const sizeKB = (c = loadConfig().sizeKB) => ({ 'CLAUDE.md': 6, '살아 있는 세 줄': 2, '결정과 시험': 15, 장면: 1.5, ...Object.fromEntries(Object.entries(c && typeof c === 'object' ? c : {}).filter(([, v]) => Number(v) > 0)) })
+export const sizeOf = (sh, n) => Buffer.byteLength(n === 'CLAUDE.md' ? read(F.claude) ?? '' : (sh?.text ?? '').split(/\n(?=## )/).filter((x) => x.startsWith(`## ${n}`)).join('\n'))
+export const kb = (b) => `${(b / 1024).toFixed(1)}KB`
+export const sizeOver = (sh, lim = sizeKB()) => GATED.filter((n) => sizeOf(sh, n) > lim[n] * 1024).map((n) => `${n} ${kb(sizeOf(sh, n))} (한도 ${lim[n]}KB)`)
 export const cardFile = (id) => (fs.existsSync(F.decisions) ? fs.readdirSync(F.decisions).find((n) => n.startsWith(id + '.') || n.startsWith(id + '-')) ?? null : null)
 
 // "살아 있는 세 줄"의 지문. 장면 확인으로 갈 때 남긴 것과 같으면 이번 마일스톤 동안 고치지 않은 것이다.

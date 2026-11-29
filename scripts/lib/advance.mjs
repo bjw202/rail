@@ -16,7 +16,7 @@ export function cmdCheck({ pos, flags }, advance) {
   const target = pos[0]
   if (!target) fail('사용법: check|advance <decide|milestone|check|close> [--milestone Mx]', 2)
   const st = loadState()
-  const g = gate(target, st, { milestone: flags.milestone })
+  const g = gate(target, st, { milestone: flags.milestone, sizeOk: typeof flags['size-ok'] === 'string' ? flags['size-ok'].trim() : '' })
   if (!g.ok) {
     appendLog('gate_blocked', st, { target, via: advance ? 'advance' : 'check', problems: g.problems, back: g.back })
     process.stderr.write(`[관문] "${target}" 로 갈 수 없습니다. 빠진 것:\n${g.problems.map((p) => `  - ${p}`).join('\n')}\n돌아갈 단계: ${g.back}\n`)

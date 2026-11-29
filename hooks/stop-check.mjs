@@ -10,18 +10,19 @@ import { BASELINE, RAIL_BIN, childEnv, git, railLog, readStdinJson, repoRoot } f
 
 // 검사 명령은 .rail/config.json 의 checkCommand 다. 비어 있으면(제품 스택이 아직 없으면) 건너뛴다.
 // RAIL_STOP_CHECK_CMD 환경 변수가 있으면 그것이 우선한다(시험용).
-function readCommand(root) {
-  if (process.env.RAIL_STOP_CHECK_CMD) return process.env.RAIL_STOP_CHECK_CMD
+// 같은 실패로 붙잡는 최대 횟수는 autonomy.maxSameFailure 하나다(기본 2). 자율 모드의 same_failure 멈춤도 같은 값을 본다(config.mjs).
+function readConfig(root) {
   try {
-    const c = JSON.parse(readFileSync(path.join(root, '.rail/config.json'), 'utf8')).checkCommand
-    return typeof c === 'string' ? c.trim() : ''
+    const c = JSON.parse(readFileSync(path.join(root, '.rail/config.json'), 'utf8'))
+    const n = Number(c?.autonomy?.maxSameFailure)
+    return { cmd: process.env.RAIL_STOP_CHECK_CMD || (typeof c.checkCommand === 'string' ? c.checkCommand.trim() : ''), max: n > 0 ? n : 2 }
   } catch {
-    return ''
+    return { cmd: process.env.RAIL_STOP_CHECK_CMD || '', max: 2 }
   }
 }
 let COMMAND = ''
+let MAX_HOLDS = 2
 const TIMEOUT_MS = Number(process.env.RAIL_STOP_CHECK_TIMEOUT_MS) || 5 * 60 * 1000
-const MAX_HOLDS = 2 // 같은 실패로 붙잡는 최대 횟수
 const TAIL_LINES = 30
 
 // 작업 폴더 상태 지문: git status, 추적 파일 diff, 새 파일 내용. 바뀐 파일 목록도 함께 돌려준다.
@@ -98,21 +99,6 @@ function run(root) {
   })
 }
 
-const stripAnsi = (t) => t.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
-
-// 통과 수(ℹ pass N). 레일 자율 모드가 "진척"(시험 통과 수가 늘어난 때)을 재는 데 쓴다.
-function passCount(text) {
-  const all = [...stripAnsi(text).matchAll(/^(?:ℹ|#) pass (\d+)\s*$/gm)]
-  return all.length ? Number(all.at(-1)[1]) : null
-}
-// 지난번보다 통과 수가 늘었으면 그 시각을 passUpAt 으로 남긴다.
-function passPatch(cache, output) {
-  const n = passCount(output)
-  if (n === null) return {}
-  const up = typeof cache.passCount === 'number' && n > cache.passCount
-  return { passCount: n, ...(up ? { passUpAt: new Date().toISOString() } : {}) }
-}
-
 // 실패 지문에 쓸 글: 돌릴 때마다 달라지는 걸린 시간(duration_ms 2811.1, (37.6ms))과 시각(ISO 시각, 12:59, 12:59:03)을 지운다.
 // 지우지 않으면 같은 실패가 매번 새 실패로 보여 붙잡는 횟수 상한이 듣지 않는다(M3 에서 서버 시작 시각 12:59 → 13:00).
 function stableText(body) {
@@ -146,7 +132,9 @@ async function main() {
   // 이 세션을 리더 세션으로 적는다(닫힘 알림의 컨텍스트 사용률). 작업자 창의 세션은 rail.mjs 가 거른다.
   if (typeof input.session_id === 'string' && RAIL_BIN && existsSync(path.join(root, '.rail/state.json')))
     spawnSync(process.execPath, [RAIL_BIN, 'leader', input.session_id], { env: childEnv(root), timeout: 10_000 })
-  COMMAND = readCommand(root)
+  const cfg = readConfig(root)
+  COMMAND = cfg.cmd
+  MAX_HOLDS = cfg.max
   const gitDir = git(root, ['rev-parse', '--absolute-git-dir']).out.trim()
   const cacheFile = gitDir ? path.join(gitDir, 'rail-stop-check.json') : null
   const cache = cacheFile ? readCache(cacheFile) : {}
@@ -193,7 +181,7 @@ async function main() {
   }
   if (result.code === 0) {
     // 빌드가 dist를 다시 쓸 수 있으니 돌린 뒤의 상태를 통과 지문으로 남긴다.
-    save({ passedHash: snapshot(root).hash, failSig: null, failCount: 0, ...passPatch(cache, result.output) })
+    save({ passedHash: snapshot(root).hash, failSig: null, failCount: 0 })
     return
   }
   hold(`\`${COMMAND}\` 가 종료 코드 ${result.code}로 끝났다`, `마지막 ${TAIL_LINES}줄:\n${tail(result.output)}`)

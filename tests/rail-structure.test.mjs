@@ -1,0 +1,239 @@
+// 구조 평가 판 시험: ① 마지막 리뷰의 must 마다 고침(step·커밋) 또는 미룸(까닭)이 있어야 장면 확인으로 가고, 미룬 것은 장면 질문에 보인다,
+// ② 시험 고치기 허락은 허락에 든 파일만 연다(훅이 파일 단위로 막는다), ③ 닫을 때 CLAUDE.md·살아 있는 세 줄 크기를 재서 넘으면 막는다(까닭을 남기면 넘김),
+// ④ 같은 실패를 세는 값은 autonomy.maxSameFailure 하나, ⑤ 긴 장면은 docs/scenes/ 로 접으라는 안내와 Codex 마지막 리뷰 지시서에 붙는 파일별 규칙.
+// 모두 임시 저장소와 가짜 Orca 에서 돌린다.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { describe, test } from 'node:test'
+import { RAIL, WIN, denied, events, git, makeRepo, planDoc, put, runHook, tmp } from './helpers.mjs'
+
+const LIB = path.join(path.dirname(RAIL), 'lib')
+function run(root, args, extra = {}) {
+  const env = { ...process.env, ...extra, RAIL_ROOT: root }
+  for (const k of ['CLAUDE_CODE_SESSION_ID', 'ORCA_AGENT_SESSION_ID', 'NODE_TEST_CONTEXT', 'RAIL_NO_TOUCH', 'RAIL_ALLOW_TEST_EDIT']) delete env[k]
+  if (!extra.ORCA_CLI_COMMAND) env.ORCA_CLI_COMMAND = '/nonexistent/orca'
+  if (!extra.ORCA_TERMINAL_HANDLE) delete env.ORCA_TERMINAL_HANDLE
+  const r = spawnSync(process.execPath, [RAIL, ...args], { encoding: 'utf8', env })
+  return { code: r.status, out: r.stdout, err: r.stderr }
+}
+const ok = (r) => assert.equal(r.code, 0, `${r.out}\n${r.err}`)
+function call(root, mod, expr) {
+  const code = `const m = await import(${JSON.stringify(pathToFileURL(path.join(LIB, mod)).href)}); const st = JSON.parse((await import('node:fs')).readFileSync(${JSON.stringify(path.join(root, '.rail/state.json'))}, 'utf8')); process.stdout.write(JSON.stringify(${expr}) ?? 'null')`
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, RAIL_ROOT: root } })
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout)
+}
+const HEAD = '| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |\n|---|---|---|---|---|---|---|\n'
+const T = (n) => new Date(Date.UTC(2026, 10, 29, 0, n)).toISOString()
+const ev = (n, event, data = {}) => JSON.stringify({ t: T(n), event, stage: 'milestone', milestone: 'M0', ...data })
+
+describe('① 마지막 리뷰의 must 처리', () => {
+  // M0: 기능 하나, 마지막 리뷰, 고침 줄. 모두 ✅. 커밋 하나가 있는 git 저장소.
+  function repo(review, { fixDone = true } = {}) {
+    const r = tmp('railrv-')
+    git(r, 'init', '-q'), git(r, 'config', 'user.email', 't@t'), git(r, 'config', 'user.name', 't')
+    put(r, 'src/a.mjs', 'a\n')
+    git(r, 'add', '.'), git(r, 'commit', '-qm', 'M0-3 고침')
+    const sha = git(r, 'rev-parse', '--short', 'HEAD').trim()
+    put(r, '.rail/config.json', '{}')
+    put(r, 'docs/PLAN.md', planDoc([['M0'], ['M1']]))
+    put(r, 'docs/plan/M0.md', `# M0\n\n${HEAD}| M0-1 | 기능 | 인사 | src/a.mjs | 없음 | 기준 | ✅ 끝(2026-11-29) 됨 |\n| M0-2 | 마지막 리뷰 | 리뷰 | - | | 기준 | ✅ 끝(2026-11-29) 됨 |\n| M0-3 | 고침 | 리뷰 must | src/a.mjs | | 기준 | ${fixDone ? '✅ 끝(2026-11-29) 됨' : ''} |\n`)
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M0', step: null, closed: [], gates: { scene_checked: {} } }))
+    put(r, '.rail/log.jsonl', ev(1, 'stage_advance', { from: 'decide', to: 'milestone' }) + '\n')
+    if (review) put(r, '.rail/review/M0-2.json', JSON.stringify(typeof review === 'function' ? review(sha) : review))
+    return { r, sha }
+  }
+  const MUST = (extra = [{}, {}]) => ({ must: extra.map((x, i) => ({ what: `결함 ${i + 1} 이 보인다`, repro: 'x', ...x })), nice: [] })
+  const next = (r) => JSON.parse(run(r, ['status', '--json']).out).next
+
+  test('처리 안 된 must 가 있으면 advance check 가 막고, 다음 할 일이 먼저 그것을 알린다 (hbo-tube M5: must 7 중 2 를 "보고만")', () => {
+    const { r } = repo(MUST())
+    const a = run(r, ['advance', 'check'])
+    assert.equal(a.code, 1)
+    assert.match(a.err, /마지막 리뷰 M0-2 의 must 2건이 처리되지 않았습니다\(#1 결함 1 이 보인다 \/ #2 결함 2 이 보인다\)\. \.rail\/review\/M0-2\.json 의 그 must 에 "fixed": "<고친 step> <커밋>"/)
+    assert.match(next(r), /^M0 step 이 모두 끝났습니다\. 먼저 마지막 리뷰 M0-2 의 must 2건이 처리되지 않았습니다/)
+    const u = JSON.parse(run(r, ['usage', '--json']).out).parts.find((p) => p.id === 'review-must')
+    assert.equal(u.by.M0.blocked, 1)
+  })
+  test('고침은 끝난 step 과 있는 커밋, 미룸은 까닭 한 줄이면 지나간다. 끝나지 않은 step·없는 커밋·빈 까닭은 처리가 아니다', () => {
+    ok(run(repo((sha) => MUST([{ fixed: `M0-3 ${sha}` }, { deferred: '잠긴 시험 규칙이라 다음 마일스톤에' }])).r, ['advance', 'check']))
+    assert.match(run(repo((sha) => MUST([{ fixed: `M0-3 ${sha}` }, { deferred: '' }])).r, ['advance', 'check']).err, /must 1건이 처리되지 않았습니다\(#2 /)
+    assert.match(run(repo((sha) => MUST([{ fixed: `M0-3 ${sha}` }, {}]), { fixDone: false }).r, ['advance', 'check']).err, /must 2건/)
+    assert.match(run(repo(MUST([{ fixed: 'M0-3 abcdef1' }, { deferred: '까닭' }])).r, ['advance', 'check']).err, /must 1건이 처리되지 않았습니다\(#1 /)
+  })
+  test('고침 작업자(<step>-fix)를 닫았으면 그 이름으로도 고침을 가리킬 수 있고, must 가 없으면 막지 않는다', () => {
+    const { r, sha } = repo((sha) => MUST([{ fixed: `M0-2-fix ${sha}` }]))
+    put(r, '.rail/log.jsonl', [ev(1, 'stage_advance', { from: 'decide', to: 'milestone' }), ev(2, 'worker_closed', { step: 'M0-2-fix' })].join('\n') + '\n')
+    ok(run(r, ['advance', 'check']))
+    assert.ok(sha)
+    ok(run(repo(MUST([])).r, ['advance', 'check']))
+  })
+  test('리뷰 기록이 없거나 깨졌으면 막는다. 마지막 리뷰 줄이 없는 표는 보지 않는다', () => {
+    assert.match(run(repo(null).r, ['advance', 'check']).err, /마지막 리뷰 기록 \.rail\/review\/M0-2\.json 이 없거나 읽지 못합니다/)
+    const { r } = repo(null)
+    put(r, 'docs/plan/M0.md', `# M0\n\n${HEAD}| M0-1 | 기능 | 인사 | src/a.mjs | 없음 | 기준 | ✅ 끝(2026-11-29) 됨 |\n`)
+    ok(run(r, ['advance', 'check']))
+  })
+  test('미룬 must 는 장면 질문과 판정 대기 글에 까닭과 함께 보인다', () => {
+    const { r } = repo((sha) => MUST([{ fixed: `M0-3 ${sha}` }, { deferred: '잠긴 시험 규칙이라 다음 마일스톤에' }]))
+    ok(run(r, ['advance', 'check']))
+    assert.match(call(r, 'scene.mjs', 'm.sceneQuestion(st)'), /\n마지막 리뷰의 꼭 고칠 것 가운데 고치지 않고 미룬 1건입니다:\n- 결함 2 이 보인다 — 미룬 까닭: 잠긴 시험 규칙이라 다음 마일스톤에$/)
+    const s = JSON.parse(readFileSync(path.join(r, '.rail/state.json'), 'utf8'))
+    put(r, '.rail/state.json', JSON.stringify({ ...s, gates: { ...s.gates, scene_pending: { M0: { at: T(9) } } } }))
+    assert.match(call(r, 'queue.mjs', 'm.pendingText(st)'), /^M0\n마지막 리뷰의 꼭 고칠 것 가운데 고치지 않고 미룬 1건입니다/)
+  })
+})
+
+describe('② 시험 고치기 허락은 허락에 든 파일만', () => {
+  const repo = makeRepo()
+  put(repo, 'tests/z.test.mjs', 'z\n')
+  git(repo, 'add', '-A'), git(repo, 'commit', '-qm', 'z')
+  const edit = (f, env) => runHook('guard-tests.mjs', { cwd: repo, tool_name: 'Edit', tool_input: { file_path: path.join(repo, f) } }, env)
+  const bash = (command, env) => runHook('guard-tests.mjs', { cwd: repo, tool_name: 'Bash', tool_input: { command } }, env)
+  test('파일 목록이면 그 파일만 지나가고 다른 잠긴 시험은 막는다(파일 도구·셸 둘 다). 1 이면 모두 지나간다', () => {
+    const env = { RAIL_ALLOW_TEST_EDIT: 'tests/x.test.mjs' }
+    assert.equal(denied(edit('tests/x.test.mjs', env)), false)
+    assert.ok(denied(edit('tests/z.test.mjs', env)))
+    assert.ok(denied(edit('test/y.mjs', env)))
+    assert.equal(denied(bash('rm tests/x.test.mjs', env)), false)
+    assert.ok(denied(bash('rm -r tests', env)), '폴더째 지우면 허락 밖 시험이 걸린다')
+    assert.ok(denied(bash("sed -i 's/a/b/' tests/z.test.mjs", env)))
+    assert.equal(denied(edit('tests/z.test.mjs', { RAIL_ALLOW_TEST_EDIT: 'tests/x.test.mjs, ./tests/z.test.mjs' })), false)
+    assert.equal(denied(edit('tests/z.test.mjs', { RAIL_ALLOW_TEST_EDIT: '1' })), false)
+  })
+  test('작업자 명령: 파일 목록을 셸에 맞게 따옴표로 붙인다(sh·PowerShell)', async () => {
+    const { agentCommand } = await import('../scripts/lib/workers.mjs')
+    assert.equal(agentCommand('claude', 'x', ['tests/a.test.mjs', "tests/it's.test.mjs"], { win: false }), `RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs,tests/it'\\''s.test.mjs' claude --model opus --dangerously-skip-permissions --name 'x'`)
+    assert.equal(agentCommand('codex', 'x', ['tests/a.test.mjs'], { win: true, cd: 'C:\\w' }), `cd 'C:\\w'; $env:RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'; codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false`)
+    assert.equal(agentCommand('claude', 'x', [], { win: false }), `claude --model opus --dangerously-skip-permissions --name 'x'`)
+  })
+  // 사람 허락: 질문에 적힌 시험 파일만. 여러 step 을 묶은 질문이면 그 step 뒤에 적힌 파일만.
+  function asked(q, step = 'M5-2') {
+    const r = tmp('railgr-')
+    put(r, '.rail/config.json', '{}')
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M5', step, closed: [], gates: { scene_checked: {} } }))
+    put(r, '.rail/log.jsonl', JSON.stringify({ t: T(1), event: 'human_answer', stage: 'milestone', milestone: 'M5', q, kind: 'approve', text: '허락하고 시작' }) + '\n')
+    return call(r, 'workers.mjs', `m.testEditGrant(st, '${step}')`)
+  }
+  test('사람 허락은 질문에 적힌 시험 파일만 연다. 파일이 없으면 허락하지 않고 다시 묻게 한다', () => {
+    assert.deepEqual(asked('M5-2 에서 시험 고치기를 허락할까요? (tests/a.test.mjs:12 과 까닭)').files, ['tests/a.test.mjs'])
+    const both = '이대로 시작할까요? M5-1 에서 시험 고치기도 허락할까요? (걸리는 시험: tests/a.test.mjs) M5-2 에서 시험 고치기도 허락할까요? (걸리는 시험: tests/b.test.mjs, fixtures/c.json) (허락하고 시작 / 바꿀 것)'
+    assert.deepEqual(asked(both, 'M5-2').files, ['tests/b.test.mjs', 'fixtures/c.json'])
+    assert.deepEqual(asked(both, 'M5-1').files, ['tests/a.test.mjs'])
+    assert.match(asked('M5-2 에서 시험 고치기를 허락할까요?').refused, /고칠 시험 파일 경로가 없어 허락하지 않습니다/)
+  })
+})
+
+describe('③ 닫을 때 크기 확인', () => {
+  function closing({ living = '- 깨진 가정: 없음 (M0)\n- 계획 밖 결정: 0번 (M0 0) · 계획 변경: 없음\n- 다음 장면: S2\n', claude = '# 메모\n', config = {} } = {}) {
+    const r = tmp('railsz-')
+    put(r, '.rail/config.json', JSON.stringify(config))
+    put(r, 'docs/PLAN.md', planDoc([['M0'], ['M1']]) + `## 살아 있는 세 줄\n${living}`)
+    put(r, 'CLAUDE.md', claude)
+    put(r, 'docs/plan/M0.md', `${HEAD}| M0-1 | 기능 | a | b | 없음 | c | ✅ 끝(2026-11-29) 됨 |\n`)
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'check', milestone: 'M0', step: null, closed: [], gates: { plan_marks: { M0: [] }, scene_checked: { M0: { result: 'pass', note: '봤다' } } } }))
+    return r
+  }
+  const LONG = '- 깨진 가정: ' + '가'.repeat(800) + ' (M0)\n- 계획 밖 결정: 0번\n- 다음 장면: S2\n'
+  test('살아 있는 세 줄이 한도(기본 2KB)를 넘으면 닫기가 막히고, 까닭을 남기면 경고로 넘기며 기록에 남는다', () => {
+    const r = closing({ living: LONG })
+    const a = run(r, ['advance', 'close'])
+    assert.equal(a.code, 1)
+    assert.match(a.err, /크기 한도를 넘었습니다: 살아 있는 세 줄 2\.\dKB \(한도 2KB\)\. 닫기 전에 줄인다.*advance close --size-ok "<까닭>"/)
+    assert.match(JSON.parse(run(r, ['status', '--json']).out).next, /살아 있는 세 줄 2\.\dKB 접기·옮기기 대상/)
+    const b = run(r, ['advance', 'close', '--size-ok', '긴 가정 하나를 주인이 남기라고 함'])
+    ok(b)
+    assert.match(b.out, /\[경고\] 크기 한도를 넘긴 채 닫습니다 \(살아 있는 세 줄 2\.\dKB \(한도 2KB\)\) — 까닭: 긴 가정 하나를 주인이 남기라고 함/)
+    assert.ok(events(r).some((e) => e.event === 'gate_warning' && e.warnings.some((w) => w.includes('긴 가정 하나를'))))
+  })
+  test('한도는 config 의 sizeKB 로 바꾼다. 한도 안이면 막지 않는다', () => {
+    ok(run(closing({ living: LONG, config: { sizeKB: { '살아 있는 세 줄': 4 } } }), ['advance', 'close']))
+    ok(run(closing(), ['advance', 'close']))
+    assert.match(run(closing({ claude: '가'.repeat(2100), config: { sizeKB: { 'CLAUDE.md': 5 } } }), ['advance', 'close']).err, /CLAUDE\.md 6\.2KB \(한도 5KB\)/)
+  })
+})
+
+describe('④ 같은 실패를 세는 값은 하나', () => {
+  const stop = (r, extra = {}) => runHook('stop-check.mjs', { hook_event_name: 'Stop', cwd: r, stop_hook_active: true, ...extra }, { RAIL_STOP_CHECK_CMD: 'node -e "process.exit(1)"' })
+  const holds = (config) => {
+    const r = makeRepo()
+    if (config) put(r, '.rail/config.json', JSON.stringify(config))
+    put(r, 'src/a.mjs', 'changed\n')
+    let n = 0
+    while (n < 6 && stop(r).code === 2) n++
+    return n
+  }
+  test('마무리 검사 훅은 autonomy.maxSameFailure(기본 2)번 붙잡고 놓아 준다. 자율 모드 same_failure 도 같은 값을 본다', () => {
+    assert.equal(holds(null), 2)
+    assert.equal(holds({ autonomy: { maxSameFailure: 3 } }), 3)
+  })
+})
+
+describe('⑤ 장면 접기와 Codex 마지막 리뷰의 파일별 규칙', () => {
+  test('닫기 안내: 상세 파일을 가리키지 않는 긴 장면은 docs/scenes/ 로 접으라고 하고, 가리키는 장면은 빼며, 살아 있는 세 줄은 다시 쓰라고 한다', () => {
+    const r = tmp('railsc-')
+    put(r, '.rail/config.json', '{}')
+    const long = '- 고침 이력: ' + '나'.repeat(600)
+    put(r, 'docs/PLAN.md', planDoc([['M0'], ['M1']]).replace('### S2 M1 장면이 보인다', `${long}\n### S2 M1 장면이 보인다\n- 상세: docs/scenes/S2.md\n${long}`))
+    put(r, 'docs/plan/M0.md', `${HEAD}| M0-1 | 기능 | a | b | 없음 | c | ✅ 끝(2026-11-29) 됨 |\n`)
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'check', milestone: 'M0', step: null, closed: [], gates: { plan_marks: { M0: [] }, scene_checked: { M0: { result: 'pass', note: '봤다' } } } }))
+    const n = JSON.parse(run(r, ['status', '--json']).out).next
+    assert.match(n, /장면 접기\(S1\) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄.*docs\/scenes\/<번호>\.md 로 옮겨 "- 상세: docs\/scenes\/<번호>\.md" 로 가리킨다/)
+    assert.match(n, /살아 있는 세 줄"을 M0 기준으로 덧붙이지 않고 세 줄로 다시 쓴다/)
+    assert.match(n, /특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob\)로 옮긴다/)
+  })
+  test('규칙 고르기: paths 가 이번 변경에 닿는 규칙, paths 없는 규칙, 바뀐 파일이 든 폴더의 CLAUDE.md 만', () => {
+    const r = tmp('railrl-')
+    git(r, 'init', '-q'), git(r, 'config', 'user.email', 't@t'), git(r, 'config', 'user.name', 't')
+    put(r, 'src/old.mjs', 'o\n'), put(r, 'lib/CLAUDE.md', '# lib 규칙\n- lib 은 순수 함수만\n'), put(r, 'app/CLAUDE.md', '# app 규칙\n')
+    spawnSync('git', ['add', '.'], { cwd: r })
+    spawnSync('git', ['commit', '-qm', 'M0'], { cwd: r, env: { ...process.env, GIT_COMMITTER_DATE: '2026-11-01T00:00:00Z', GIT_AUTHOR_DATE: '2026-11-01T00:00:00Z' } })
+    put(r, 'src/api/route.ts', 'r\n'), put(r, 'lib/x.mjs', 'x\n')
+    git(r, 'add', '.'), git(r, 'commit', '-qm', 'M1-1')
+    put(r, '.claude/rules/api.md', '---\npaths:\n  - "src/api/**/*.{ts,tsx}"\n---\n# API 규칙\n- 응답은 JSON 만\n')
+    put(r, '.claude/rules/ui.md', '---\npaths: ["app/**"]\n---\n# UI 규칙\n')
+    put(r, '.claude/rules/all.md', '# 늘 읽는 규칙\n- 한국어 주석\n')
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M1', closed: ['M0'], gates: { scene_checked: {} } }))
+    put(r, '.rail/log.jsonl', JSON.stringify({ t: '2026-11-15T00:00:00.000Z', event: 'stage_advance', stage: 'milestone', milestone: 'M1', from: 'decide', to: 'milestone' }) + '\n')
+    const t = call(r, 'rules.mjs', "m.rulesText('M1')")
+    assert.match(t, /### \.claude\/rules\/api\.md \(paths: src\/api\/\*\*\/\*\.\{ts,tsx\}\)\n# API 규칙\n- 응답은 JSON 만/)
+    assert.match(t, /### \.claude\/rules\/all\.md \(늘 읽히는 규칙\)/)
+    assert.match(t, /### lib\/CLAUDE\.md \(paths: lib\/\*\*\)\n# lib 규칙/)
+    assert.doesNotMatch(t, /UI 규칙|app 규칙|src\/old/)
+    assert.doesNotMatch(t, /^---/m, '머리말은 빼고 붙인다')
+  })
+  test('worker start: Codex 마지막 리뷰 지시서에만 규칙을 한 번 붙인다', () => {
+    const r = tmp('railrw-')
+    git(r, 'init', '-q'), git(r, 'config', 'user.email', 't@t'), git(r, 'config', 'user.name', 't')
+    put(r, 'src/a.mjs', 'a\n'), git(r, 'add', '.'), git(r, 'commit', '-qm', 'a')
+    put(r, '.claude/rules/src.md', '---\npaths: src/**\n---\n# src 규칙\n')
+    put(r, '.rail/config.json', '{}')
+    put(r, 'docs/plan/M0.md', `${HEAD}| M0-1 | 마지막 리뷰 | 리뷰 | - | 없음 | 기준 | ⏳ 진행 중 |\n`)
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M0', step: 'M0-1', closed: [], gates: { scene_checked: {} } }))
+    put(r, '.rail/log.jsonl', '')
+    put(r, '.orchestration/M0-1-spec.md', '# M0-1 마지막 리뷰\n')
+    put(r, 'fake/orca.mjs', `const a = process.argv.slice(2); const say = (o) => process.stdout.write(JSON.stringify(o))
+if (a[0] === 'terminal' && a[1] === 'list') say({ ok: true, result: { terminals: [], visualLayouts: [] } })
+else if (a[0] === 'terminal' && a[1] === 'create') say({ ok: true, result: { terminal: { handle: 'term_1' } } })
+else if (a[1] === 'worker-start') say({ ok: true, result: { dispatchId: 'ctx_1' } })
+else if (a[1] === 'worker-show') say({ ok: true, result: { state: 'succeeded' } })
+else say({ ok: true, result: {} })
+`)
+    put(r, 'bin-codex/codex', ''), put(r, 'bin-codex/codex.cmd', '')
+    if (!WIN) spawnSync('chmod', ['+x', path.join(r, 'bin-codex/codex')])
+    const env = { ORCA_CLI_COMMAND: path.join(r, 'fake/orca.mjs'), ORCA_TERMINAL_HANDLE: 'term_leader', PATH: `${path.join(r, 'bin-codex')}${path.delimiter}${process.env.PATH}` }
+    const spec = () => readFileSync(path.join(r, '.orchestration/M0-1-spec.md'), 'utf8')
+    ok(run(r, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'final-review'], env))
+    assert.doesNotMatch(spec(), /이 변경에 걸리는 규칙/, 'Claude 는 규칙을 스스로 읽는다')
+    ok(run(r, ['worker', 'done', 'M0-1', '--force'], env))
+    ok(run(r, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'final-review'], env))
+    assert.match(spec(), /\n## 이 변경에 걸리는 규칙 \(레일이 붙임: Codex 는 \.claude\/rules 와 하위 폴더 CLAUDE\.md 를 읽지 않는다\)\n### \.claude\/rules\/src\.md \(paths: src\/\*\*\)\n# src 규칙\n/)
+    ok(run(r, ['worker', 'done', 'M0-1', '--force'], env))
+    ok(run(r, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'final-review'], env))
+    assert.equal(spec().match(/## 이 변경에 걸리는 규칙/g).length, 1)
+    assert.ok(existsSync(path.join(r, '.claude/rules/src.md')))
+  })
+})

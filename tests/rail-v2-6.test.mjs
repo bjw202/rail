@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { DECIDED_PLAN, GOOD_PLAN, RAIL, TEST_EDIT_ENV, events, put, state, tmp } from './helpers.mjs'
+import { DECIDED_PLAN, GOOD_PLAN, RAIL, events, testEditEnv, put, state, tmp } from './helpers.mjs'
 
 function cleanEnv(extra = {}) {
   const env = { ...process.env, ...extra }
@@ -140,12 +140,12 @@ const askAnswer = (root, env, q, a) => {
   ok(run(root, ['ask', q, '--kind', 'approve'], env))
   ok(run(root, ['answer', a], env))
 }
-const ENV = TEST_EDIT_ENV
+const ENV = testEditEnv('tests/x.test.mjs')
 
 describe('사람이 허락한 시험 고치기 작업자', () => {
   test('step 이름을 넣은 질문에 허락하면 그 step 의 작업자 명령 앞에만 env 를 붙이고, 허락 한 번에 작업자 하나다', () => {
     const { root, orca } = workerRoot()
-    askAnswer(root, orca.env, 'M0-1 의 잠긴 시험 한 줄을 고치도록 시험 고치기(RAIL_ALLOW_TEST_EDIT=1)를 허락할까요?', '"허락"')
+    askAnswer(root, orca.env, 'M0-1 의 잠긴 시험 tests/x.test.mjs 한 줄을 고치도록 시험 고치기(RAIL_ALLOW_TEST_EDIT=1)를 허락할까요?', '"허락"')
     const r = run(root, ['worker', 'start', 'M0-1', 'M0-2', '--agent', 'claude', '--role', 'test'], orca.env)
     ok(r)
     assert.match(r.out, /M0-1 시작 .*사람이 허락한 시험 고치기/)
@@ -177,7 +177,7 @@ describe('사람이 허락한 시험 고치기 작업자', () => {
 
   test('Codex 작업자에도 같은 자리에 붙인다', () => {
     const { root, orca } = workerRoot()
-    askAnswer(root, orca.env, 'M0-2 에서 시험 고치기를 허락할까요?', '진행해')
+    askAnswer(root, orca.env, 'M0-2 에서 시험 고치기를 허락할까요? (tests/x.test.mjs:3)', '진행해')
     ok(run(root, ['worker', 'start', 'M0-2', '--agent', 'codex', '--role', 'test'], { ...orca.env, PATH: codexBin(root) }))
     assert.ok(orca.commands()[0].startsWith(`${ENV}codex --dangerously-bypass-approvals-and-sandbox`))
   })

@@ -1,6 +1,7 @@
 // 관문 판정: 단계 순서 검사(gate:order), 장면 관문(gate:close), step 시작·끝(stepGate).
+import { reviewProblems } from './check.mjs'
 import { fail } from './core.mjs'
-import { nextOpenMilestone, readSheet, startProblems } from './docs.mjs'
+import { nextOpenMilestone, readSheet, sizeOver, startProblems } from './docs.mjs'
 import { partOff, partSkipped } from './parts.mjs'
 import { isDone, readPlan, stepsDoneProblems } from './plan.mjs'
 import { pendingClose } from './queue.mjs'
@@ -27,12 +28,15 @@ const ORDER = {
     ...(rm?.ms.some((x) => x.id === st.milestone) ? [] : [`기획서 마일스톤 지도에 ${st.milestone ?? '해당 마일스톤'} 이(가) 없습니다`]),
     ...startProblems(st.milestone, rm)
   ],
-  // 머리줄만 있는 빈 step 표를 "모두 끝남"으로 넘기지 않는다. 표가 아예 없을 때는 보지 않는다.
-  check: (st) => (readPlan(st.milestone)?.rows.length === 0 ? [`docs/plan/${st.milestone}.md 에 step 줄이 없습니다 (step 표를 먼저 채우세요)`] : [])
+  // 머리줄만 있는 빈 step 표를 "모두 끝남"으로 넘기지 않는다. 표가 아예 없을 때는 보지 않는다. 마지막 리뷰의 must 는 하나하나 고침·미룸이 적혀야 한다(review-must).
+  check: (st) => [...(readPlan(st.milestone)?.rows.length === 0 ? [`docs/plan/${st.milestone}.md 에 step 줄이 없습니다 (step 표를 먼저 채우세요)`] : []), ...(partOff('review-must') ? [] : reviewProblems(st))]
 }
-function closeNeeds(st, rm) {
+function closeNeeds(st, rm, opts) {
   const content = stepsDoneProblems(st)
   const warnings = []
+  // 늘 읽히는 CLAUDE.md 와 살아 있는 세 줄이 한도(config sizeKB)를 넘으면 닫지 않는다. 리더가 까닭을 남기면(--size-ok) 경고로 넘기고 gate_warning 에 남는다.
+  const over = sizeOver(rm)
+  if (over.length) (opts.sizeOk ? warnings : content).push(opts.sizeOk ? `크기 한도를 넘긴 채 닫습니다 (${over.join(', ')}) — 까닭: ${opts.sizeOk}` : `크기 한도를 넘었습니다: ${over.join(', ')}. 닫기 전에 줄인다(CLAUDE.md 는 늘 읽힐 것만 두고 파일별 규칙은 .claude/rules/ 로, 살아 있는 세 줄은 세 줄로 다시 쓴다). 못 줄일 까닭이 있으면 advance close --size-ok "<까닭>"`)
   const sc = st.gates.scene_checked[st.milestone]
   // 자율 모드에서 리허설이 모두 통과했고 다음 마일스톤이 미리 승인돼 있으면, 사람 판정을 대기 목록에 올리고 닫는다.
   const pc = sc ? null : pendingClose(st, rm)
@@ -60,7 +64,7 @@ export function gate(target, st, opts = {}) {
   problems.push(...(ORDER[expected]?.(st, rm, opts) ?? []))
   const warnings = []
   if (expected === 'close') {
-    const need = closeNeeds(st, rm)
+    const need = closeNeeds(st, rm, opts)
     warnings.push(...need.warnings)
     if (!wrongOrder && partOff('gate:close')) {
       partSkipped('gate:close', st, { target: 'close', skipped: need.content })

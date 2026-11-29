@@ -1,9 +1,8 @@
 // 자율 모드: next 명령과 멈춤 규칙.
 import fs from 'node:fs'
 import path from 'node:path'
-import { budgetStatus } from './budget.mjs'
 import { autonomy, autonomyOn, commitPolicy, loadConfig } from './config.mjs'
-import { clock, gitIn, isGitTop, out, usd } from './core.mjs'
+import { clock, gitIn, isGitTop, out } from './core.mjs'
 import { nextOpenMilestone, readSheet } from './docs.mjs'
 import { partOff, partSkipped } from './parts.mjs'
 import { appendLog, loadState, readEvents, whoAmI } from './state.mjs'
@@ -12,7 +11,7 @@ import { finishedInOrca, orca } from './orca.mjs'
 import { brokenScenes } from './queue.mjs'
 import { openWorkers } from './workers.mjs'
 
-// 마무리 검사 훅의 기억(.git 안의 rail-stop-check.json): 같은 실패 지문과 이어진 횟수, 시험 통과 수가 늘어난 시각.
+// 마무리 검사 훅의 기억(.git 안의 rail-stop-check.json): 같은 실패 지문과 이어진 횟수.
 export function stopCheckCache() {
   if (!isGitTop()) return null
   const dir = gitIn(['rev-parse', '--absolute-git-dir']).out.trim()
@@ -24,10 +23,10 @@ export function stopCheckCache() {
   }
 }
 
-// 지금 할 일과 멈춤 까닭. 값싼 판정부터 보고, 예산(비용 읽기)은 맨 끝에 본다.
+// 지금 할 일과 멈춤 까닭.
 // precheck 는 바깥(Orca 자동화)이 보는 것이라 자기 세션의 작업 중 표시도 남의 것으로 본다.
-export const STOP_EXIT = { done: 10, human: 11, budget: 12, same_failure: 13, busy: 14, error: 15, off: 16 }
-export function decideNext({ precheck = false, withBudget = false } = {}) {
+export const STOP_EXIT = { done: 10, human: 11, same_failure: 13, busy: 14, error: 15, off: 16 }
+export function decideNext({ precheck = false } = {}) {
   let st
   try {
     st = loadState()
@@ -39,7 +38,7 @@ export function decideNext({ precheck = false, withBudget = false } = {}) {
   const action = describe(st).next
   const res = { action, stop: null, autonomy: { mode: a.mode, effective: autonomyOn() } }
   const stop = (code, reason) => ((res.stop = res.stop ?? { code, reason }), res)
-  // 멈춤 규칙 넷(human, busy, same_failure, budget)은 부품(stop:<까닭>)이다. 꺼 두면 멈추지 않고 part_disabled 를 남긴다.
+  // 멈춤 규칙 셋(human, busy, same_failure)은 부품(stop:<까닭>)이다. 꺼 두면 멈추지 않고 part_disabled 를 남긴다.
   const rule = (code, reason) => (partOff(`stop:${code}`) ? partSkipped(`stop:${code}`, st, { reason }) : stop(code, reason))
   const cache = stopCheckCache()
   if (st.stage === 'done' && !nextOpenMilestone(st, readSheet())) stop('done', '모든 마일스톤이 닫혔습니다 (기획서 마일스톤 지도에 새 마일스톤이 없습니다)')
@@ -62,12 +61,6 @@ export function decideNext({ precheck = false, withBudget = false } = {}) {
   if (cache?.failSig && n >= a.maxSameFailure) rule('same_failure', `마무리 검사가 같은 실패로 ${n}번 이어 붙잡았습니다 (지문 ${String(cache.failSig).slice(0, 8)}, 상한 ${a.maxSameFailure}번). 사람이 봐야 합니다`)
   if (a.mode !== 'on') stop('off', '자율 모드가 꺼져 있습니다 (사람이 리더 세션에서 직접 켭니다)')
   else if (commitPolicy() !== 'auto-local') stop('off', `자율 모드가 켜져 있지만 커밋 정책이 "${commitPolicy()}" 라 쓰지 않습니다`)
-  if (!res.stop || withBudget) {
-    const bs = budgetStatus(st, ev, a, cache)
-    res.budget = bs
-    if (bs.error) stop('error', `${bs.error}. 안전한 쪽으로 멈춥니다`)
-    else if (bs.over) rule('budget', bs.over)
-  }
   return res
 }
 // 멈춤 까닭(code)이 바뀔 때만 autonomy_stop 을 남긴다. 풀리면 code null 로 남긴다. precheck 를 30분마다 불러도 쌓이지 않는다.
@@ -82,19 +75,16 @@ export function logStopChange(res) {
   } catch {}
   appendLog('autonomy_stop', st, { code, reason: res.stop?.reason ?? `멈춤 풀림 — ${res.action}` })
 }
-// 폭주 알림(주인 결정 2026-11-26): busy 여도 작업자 나이와 마지막 진척 뒤 쓴 돈을 재고, 넘으면 notify.bot 에 알리기만 한다.
-// 같은 작업자(dispatch, 없으면 step)의 시간 알림과 같은 진척 구간의 돈 알림은 한 번씩. 멈춤 까닭과 종료 코드는 그대로다.
+// 폭주 알림(주인 결정 2026-11-26): busy 여도 작업자 나이를 재고, 넘으면 notify.bot 에 알리기만 한다(돈 알림은 예산 규칙과 함께 뺐다).
+// 같은 작업자(dispatch, 없으면 step)의 알림은 한 번. 멈춤 까닭과 종료 코드는 그대로다.
 export function runawayAlerts() {
   const bot = loadConfig().notify?.bot
   if (typeof bot !== 'string' || !bot.trim()) return
   const [st, ev, a] = [loadState(), readEvents(), autonomy()]
-  const bs = budgetStatus(st, ev, { ...a, budget: { ...a.budget, milestone: { on: false }, daily: { on: false } } }, stopCheckCache())
-  const sp = bs.since_progress
   const ws = openWorkers(st, ev).map((w) => ({ w, min: Math.round((Date.now() - Date.parse(w.t)) / 60000) }))
   const alerts = ws.filter((x) => x.min > a.alertWorkerMinutes).map(({ w, min }) => ({ kind: 'time', key: w.dispatch ?? w.step, subject: `${st.project} 작업자 오래 돎: ${w.step} ${min}분` }))
-  if (sp && sp.spent > sp.limit) alerts.push({ kind: 'money', key: sp.from, subject: `${st.project} 진척 없이 ${usd(sp.spent)}` })
   const lines = ws.map(({ w, min }) => `${w.step} · 역할 ${w.role ?? '?'} · ${w.agent ?? '?'} · 창 ${w.terminal ?? '?'} · 시작 ${clock(w.t)} (${min}분)`)
-  const body = [...lines, sp ? `마지막 진척 ${clock(sp.from)} 뒤 쓴 돈 ${usd(sp.spent)} (상한 ${usd(sp.limit)})` : `쓴 돈 모름 — ${bs.error ?? bs.note}`].join('\n')
+  const body = lines.join('\n')
   for (const x of alerts.filter((x) => !ev.some((e) => e.event === 'runaway_alert' && e.kind === x.kind && e.key === x.key))) {
     const r = orca(['orchestration', 'send', '--to', `bot:${bot}`, '--type', 'status', '--subject', x.subject, '--body', body], 20_000)
     appendLog(r.ok ? 'runaway_alert' : 'runaway_alert_failed', st, { ...x, to: `bot:${bot}`, body, ...(r.ok ? {} : { error: r.error }) })
@@ -103,7 +93,7 @@ export function runawayAlerts() {
 export function cmdNext({ flags }) {
   let res
   try {
-    res = decideNext({ precheck: flags.precheck === true, withBudget: flags.budget === true })
+    res = decideNext({ precheck: flags.precheck === true })
     logStopChange(res)
   } catch (e) {
     res = { action: null, stop: { code: 'error', reason: `판정 중 오류: ${e?.message ?? e}` } }
@@ -115,13 +105,5 @@ export function cmdNext({ flags }) {
     process.exitCode = res.stop ? STOP_EXIT[res.stop.code] ?? STOP_EXIT.error : 0
     return
   }
-  if (flags.json) return out(JSON.stringify(res, null, 2))
-  out(line)
-  const b = res.budget
-  if (b?.since_progress) out(`  마지막 진척 뒤: ${usd(b.since_progress.spent)} / 상한 ${usd(b.since_progress.limit)} (${clock(b.since_progress.from)} 부터)`)
-  if (b?.milestone?.limit != null)
-    out(`  마일스톤 상한: ${usd(b.milestone.limit)} (지난 ${b.milestone.past.length}개 중간값 ${usd(b.milestone.median)} × ${b.milestone.times})${b.milestone.milestone ? ` · ${b.milestone.milestone} 에 쓴 돈 ${usd(b.milestone.spent)}` : ''}`)
-  if (b?.milestone?.note) out(`  마일스톤: ${b.milestone.note}`)
-  if (b?.daily) out(`  오늘: ${usd(b.daily.spent)} / 상한 ${usd(b.daily.limit)}`)
-  if (b?.error || b?.note) out(`  ${b.error ?? b.note}`)
+  out(flags.json ? JSON.stringify(res, null, 2) : line)
 }

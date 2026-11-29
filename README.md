@@ -52,7 +52,7 @@ AI 코딩 작업을 **기획 → 마일스톤 → 확인**의 순서로 끌고 �
 2. **착수 전 결정과 가정 시험** — 마일스톤(제품을 나눠 만드는 한 덩어리, M0·M1…)을 시작하기 전에 풀어야 할 것을 풉니다. 결정(D-01 같은 번호)은 사람이 후보 중에서 고릅니다. 가정 시험(T-01 같은 번호, "깨지면 다시 만들어야 할 기술 가정"을 버리는 코드로 진짜 자료에 미리 해 보는 것)은 AI 가 합니다. 시험이 실패하거나 결정이 미정이면 마일스톤이 시작되지 않습니다.
 3. **마일스톤** — 이번 마일스톤만 step 표(`docs/plan/M0.md`, 할 일 줄의 목록)로 나눕니다. 기본은 "기능 줄 하나 = 사용자가 알아볼 기능 하나"이고, 작업자(Orca 창에 띄운 Claude 또는 Codex 세션) 하나가 시험과 구현을 함께 합니다. 끝나면 만들지 않은 새 작업자가 완료 기준을 어기는 경우를 찾습니다(확인). 마지막 줄은 Codex 의 마지막 리뷰입니다.
 4. **장면 확인** — 리허설 작업자(구현하지 않은 작업자)가 실제 앱을 띄워 점검표를 해 보고 스크린샷을 남깁니다. 사람은 그 결과를 보고 "됨/안 됨"과 본 것 한 줄을 답합니다(장면 판정).
-5. **닫기** — 기획서 끝의 "살아 있는 세 줄"(깨진 가정, 계획 밖 결정 수와 계획 변경, 다음 장면)을 고치고 마일스톤을 닫습니다. "계획 밖 결정"은 마일스톤을 시작한 뒤 기획서 "결정과 시험"에 새로 생긴 번호 수이고, 레일이 직접 셉니다.
+5. **닫기** — 기획서 끝의 "살아 있는 세 줄"(깨진 가정, 계획 밖 결정 수와 계획 변경, 다음 장면)을 덧붙이지 않고 다시 쓰고 마일스톤을 닫습니다. `CLAUDE.md` 나 이 세 줄이 크기 한도(`sizeKB`)를 넘으면 레일이 닫기를 막습니다. "계획 밖 결정"은 마일스톤을 시작한 뒤 기획서 "결정과 시험"에 새로 생긴 번호 수이고, 레일이 직접 셉니다.
 
 각 순간에 어떤 명령·파일·훅이 움직이는지는 [HOW-IT-WORKS 2절](HOW-IT-WORKS.md#2-한-바퀴-따라가기)에 한 줄씩 적었습니다.
 
@@ -205,10 +205,10 @@ cd C:\projects\my-app; rail-install
 | 명령 | 하는 일 |
 |---|---|
 | `status [--json]` | 위치, 기다리는 것, 다음 할 일, 기획 성적, 열린 작업자, step 표 |
-| `next [--json] [--precheck] [--budget]` | 자율 모드의 할 일과 멈춤 까닭. `--precheck` 는 종료 코드로 답한다(9절). `--budget` 은 다른 까닭으로 멈춰도 예산을 잰다 |
+| `next [--json] [--precheck]` | 자율 모드의 할 일과 멈춤 까닭. `--precheck` 는 종료 코드로 답한다(9절) |
 | `ask "<질문>" [--kind interview\|approve\|decide]`, `ask --scene`, `ask --replace …` | 사람에게 묻는 질문 하나를 기록. 앞 질문에 답이 없으면 거절하고, `--replace` 만 바꿔 묻는다 |
 | `answer "<사람의 답>"` | 사람의 답을 그대로 기록 |
-| `check <단계>`, `advance <decide\|milestone\|check\|close> [--milestone Mx]` | 다음 단계로 가도 되는지 보기 / 가기 |
+| `check <단계>`, `advance <decide\|milestone\|check\|close> [--milestone Mx] [--size-ok "<까닭>"]` | 다음 단계로 가도 되는지 보기 / 가기. `--size-ok` 는 크기 한도를 넘긴 채 닫을 까닭(기록에 남음) |
 | `step-start <step>`, `step-done <step> --note "<한 줄>" [--commit <해시>]` | step 표의 상태 칸을 채움 |
 | `worker start <step> --agent claude\|codex --role <역할> [--spec-file …] [--name …]`, `worker done <step> [--note …] [--result ok\|fail] [--force]` | 작업자 창을 띄우고 닫음. 역할은 `feature`·`check`·`fix`·`test`·`impl`·`review`·`final-review`·`rehearsal`·`stale`. `--force` 는 아직 일하는 작업자를 버릴 때만(사람이 정함) |
 | `verify` | 바깥 정답 검증기를 돌림 |
@@ -237,21 +237,18 @@ cd C:\projects\my-app; rail-install
 | `worktreeDir` | worktree 를 만들 폴더 | `~/orca/workspaces/<레포 폴더 이름>` |
 | `codexRoles` | Codex 로 띄울 역할 | `["final-review"]` |
 | `workerModels` | 작업자 역할별 Claude 모델. 예 `{"default": "opus", "check": "sonnet"}`. 역할 → `default` → `opus` 순으로 찾습니다. Codex 작업자에는 쓰지 않습니다 | 없음(모두 `opus`) |
-| `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 "네·맞음" 같은 답, 또는 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답이 허락입니다 | `human` |
+| `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 "네·맞음" 같은 답, 또는 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답이 허락입니다. 사람 허락은 질문에 적은 시험 파일만 엽니다(파일 경로가 없는 질문은 허락이 아닙니다) | `human` |
 | `notify.bot` | 마일스톤 닫힘·폭주 알림을 보낼 Orca 봇 이름 | 없음(안 보냄) |
 | `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close"]` |
 | `disabled` | 한 마일스톤 동안 꺼 둔 부품. 닫으면 다시 켜집니다 | `[]` |
 | `proto.maxMinutes`, `proto.maxUSD` | 시제품 지시서에 실리는 시간·비용 안내 | 15분, $3 |
 | `autonomy.mode` | 자율 모드 `on`/`off`. 사람만 바꿈 | `off` |
-| `autonomy.maxSameFailure` | 마무리 검사가 같은 실패로 몇 번 이어 붙잡으면 멈출지 | 3 |
+| `autonomy.maxSameFailure` | 마무리 검사가 같은 실패로 몇 번까지 붙잡을지. 자율 모드도 그 수에 닿으면 멈춥니다(같은 값 하나) | 2 |
 | `autonomy.busyMinutes` | 다른 세션의 작업 중 표시를 몇 분 동안 존중할지 | 20 |
 | `autonomy.alertWorkerMinutes` | 작업자가 몇 분 넘게 돌면 알릴지 | 60 |
-| `autonomy.budget.costCommand` | 비용을 재는 명령. 표준 입력 `{"intervals":[{"from","to"}]}` → 출력 `{"usd":[…]}`. **비면 예산 규칙을 쓰지 않습니다** | `""` |
-| `autonomy.budget.sinceProgress` | 마지막 진척 뒤 지출 상한 `{ "on", "usd" }` | `{ on: true, usd: 10 }` |
-| `autonomy.budget.milestone` | 지난 마일스톤 비용 중간값의 몇 배 `{ "on", "times" }` | `{ on: true, times: 3 }` |
-| `autonomy.budget.daily` | 하루 상한 `{ "on", "usd" }` | `{ on: false }` |
+| `sizeKB` | 크기 한도(KB). `CLAUDE.md`·`살아 있는 세 줄` 은 넘으면 닫기가 막히고, `결정과 시험`·`장면`(하나당)은 닫기 안내에 "접기·옮기기 대상"만 붙습니다 | `{ "CLAUDE.md": 6, "살아 있는 세 줄": 2, "결정과 시험": 15, "장면": 1.5 }` |
 
-`checkCommand`, `verify` 의 `command`, `autonomy.budget.costCommand` 는 셸에서 돕니다. 맥·리눅스는 `sh`, **Windows 는 cmd.exe** 입니다. cmd.exe 는 작은따옴표를 따옴표로 읽지 않으므로, 두 OS 에서 같이 쓰려면 따옴표는 큰따옴표로 쓰세요(JSON 안에서는 `\"`). 예: `"checkCommand": "node --test \"tests/*.test.mjs\""`. `worktreeDir` 는 `~/` 나 `~\` 로 시작하면 홈 폴더로 풉니다.
+`checkCommand`, `verify` 의 `command` 는 셸에서 돕니다. 맥·리눅스는 `sh`, **Windows 는 cmd.exe** 입니다. cmd.exe 는 작은따옴표를 따옴표로 읽지 않으므로, 두 OS 에서 같이 쓰려면 따옴표는 큰따옴표로 쓰세요(JSON 안에서는 `\"`). 예: `"checkCommand": "node --test \"tests/*.test.mjs\""`. `worktreeDir` 는 `~/` 나 `~\` 로 시작하면 홈 폴더로 풉니다.
 
 ## 9. 자율 모드 (밤새 돌리기)
 
@@ -266,15 +263,14 @@ cd C:\projects\my-app; rail-install
 | (할 일 있음) | 멈추지 않음 | 0 |
 | `done` | 모든 마일스톤이 닫힘 | 10 |
 | `human` | 사람의 답을 기다림, 또는 판정 대기였던 장면이 "안 됨" | 11 |
-| `budget` | 예산 규칙을 넘음 | 12 |
 | `same_failure` | 마무리 검사가 같은 실패로 이어 붙잡음 | 13 |
 | `busy` | 작업자가 도는 중이거나 다른 세션이 레일 일을 하는 중 | 14 |
-| `error` | 상태 파일을 못 읽음, 또는 비용 명령이 있는데 실패 | 15 |
+| `error` | 상태 파일을 못 읽음 | 15 |
 | `off` | 자율 모드가 꺼짐 | 16 |
 
-까닭이 여럿 겹치면 처음 걸린 하나만 나옵니다. 보는 순서는 done → human → busy → same_failure → off → budget 이라서, 자율 모드가 꺼져 있어도 열린 질문이 있으면 `off`(16) 대신 `human`(11)이 나옵니다. 예산은 앞에서 멈추지 않았을 때만 잽니다. 자세한 조건은 [HOW-IT-WORKS 7절](HOW-IT-WORKS.md#7-자율-모드-고리)에 있습니다.
+까닭이 여럿 겹치면 처음 걸린 하나만 나옵니다. 보는 순서는 done → human → busy → same_failure → off 라서, 자율 모드가 꺼져 있어도 열린 질문이 있으면 `off`(16) 대신 `human`(11)이 나옵니다. 자세한 조건은 [HOW-IT-WORKS 7절](HOW-IT-WORKS.md#7-자율-모드-고리)에 있습니다.
 
-**비용 명령.** `autonomy.budget.costCommand` 가 비어 있으면 예산 규칙을 쓰지 않고, `status` 에 "[경고] 비용 명령(…)이 비어 예산 규칙을 쓰지 않습니다" 한 줄만 냅니다. 멈추지는 않습니다. 비용 명령이 있는데 실패하면 안전한 쪽으로 멈춥니다(`error`).
+**예산 규칙은 없습니다.** 예전 판의 비용 명령·예산 상한(`autonomy.budget`)은 어느 레포에서도 한 번도 멈춘 적이 없어 뺐습니다. 그 칸이 남은 레포에 설치하면 한 줄로 알립니다(읽지 않으니 지워도 됩니다).
 
 **Orca 자동화로 리더 깨우기 (예시).** 30분마다 `next --precheck` 를 돌려 할 일이 있을 때만 리더에게 "/rail 로 이어서 진행"을 보내게 합니다. 아래는 모양을 보이는 예시이고, 정확한 옵션은 `orca automations create --help` 로 확인하세요.
 
@@ -296,7 +292,7 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
   --prompt "/rail 로 이어서 진행"
 ```
 
-작업자가 끝나면 Orca 가 리더를 깨우고, 깨우지 못한 경우에도 `next` 가 Orca 쪽에서 끝난 작업자를 찾아 "알림 읽고 이어 가기"를 줍니다. `notify.bot` 이 있으면 작업자가 오래 돌거나 진척 없이 돈을 쓰면 알림만 보냅니다(멈추지는 않습니다).
+작업자가 끝나면 Orca 가 리더를 깨우고, 깨우지 못한 경우에도 `next` 가 Orca 쪽에서 끝난 작업자를 찾아 "알림 읽고 이어 가기"를 줍니다. `notify.bot` 이 있으면 작업자가 오래 돌면 알림만 보냅니다(멈추지는 않습니다).
 
 ## 10. 안전장치
 
@@ -306,8 +302,8 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
 |---|---|---|
 | 세션 시작 (`status --hook`) | Claude Code 세션을 열 때 | 위치 세 줄을 보여 주고 "레일로 진행합니다"를 알립니다 |
 | 압축 직후 (`status --hook --compact`) | 대화가 압축된 뒤 | 위치와 다시 읽을 파일을 알려 이어받게 합니다 |
-| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`, 그리고 시험 step 이 끝날 때 찍은 기준선에 든 파일)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다 |
-| 마무리 검사 (`.rail/hooks/stop-check.mjs`) | 세션이 멈추려 할 때 | 제품 파일이 바뀌었으면(문서 `.md` 만 바뀐 것은 빼고) `checkCommand` 를 돌리고, 실패하면 멈추지 못하게 붙잡아 고치게 합니다. 같은 실패는 이어서 두 번까지만 붙잡고, 사람 답을 기다리는 동안은 붙잡지 않고, 5분이 넘으면 경고만 합니다 |
+| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`, 그리고 시험 step 이 끝날 때 찍은 기준선에 든 파일)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다 |
+| 마무리 검사 (`.rail/hooks/stop-check.mjs`) | 세션이 멈추려 할 때 | 제품 파일이 바뀌었으면(문서 `.md` 만 바뀐 것은 빼고) `checkCommand` 를 돌리고, 실패하면 멈추지 못하게 붙잡아 고치게 합니다. 같은 실패는 이어서 `autonomy.maxSameFailure`(기본 2)번까지만 붙잡고, 사람 답을 기다리는 동안은 붙잡지 않고, 5분이 넘으면 경고만 합니다 |
 | 압축 직전 (`.rail/hooks/pre-compact.mjs`) | 대화를 압축하기 직전 | 위치·열린 작업자·열린 질문을 요약에 글자 그대로 남기라고 지시합니다 |
 
 작업자도 같은 레포 설정을 읽으므로 같은 훅이 걸립니다. 작업자 창에서 이미 있는 시험 파일을 고치려 하면 막힙니다. 훅마다 무엇을 보고 무엇을 남기는지는 [HOW-IT-WORKS 6절](HOW-IT-WORKS.md#6-훅-다섯-개)에 있습니다.
@@ -321,10 +317,10 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
 - **계획 밖 결정 수는 근사값입니다.** 마일스톤을 시작할 때의 "결정과 시험" 번호와 닫을 때의 번호를 견줘 새 번호 수를 셉니다. 이번 마일스톤과 상관없는 뒤 마일스톤의 번호를 미리 더해도 이번 수로 셉니다. 시작 기록이 없는 마일스톤(이 기능 전에 시작한 것)은 세지 않습니다.
 - **가정 시험의 "통과(작은 예제 범위까지만)"도 시작을 허락합니다.** 진짜 자료가 없을 때의 통과라는 표시일 뿐, 실제 자료에서 다시 확인하는 관문은 없습니다.
 - **step 표가 아예 없으면 `advance check` 가 막지 않습니다.** 머리줄만 있는 빈 표는 막지만, 파일이 없을 때는 보지 않습니다(닫을 때는 막힙니다).
-- **관문이 보지 않는 안내가 있습니다.** 기획서의 `승인:` 줄이 없어도 `advance decide` 는 넘어갑니다. `step-done` 은 커밋 여부를 보지 않습니다(커밋 전의 검사 명령 통과는 마무리 검사 훅이 봅니다). 리뷰 작업자가 쓰는 `.rail/review/<step>.json` 을 읽는 코드가 없습니다. 이것들은 리더가 "다음 할 일"과 스킬을 따라 지킵니다. 무엇을 코드가 막고 무엇을 리더가 지키는지는 [HOW-IT-WORKS 3절](HOW-IT-WORKS.md#3-판정은-누가-하나)의 표에 있습니다.
+- **관문이 보지 않는 안내가 있습니다.** 기획서의 `승인:` 줄이 없어도 `advance decide` 는 넘어갑니다. `step-done` 은 커밋 여부를 보지 않습니다(커밋 전의 검사 명령 통과는 마무리 검사 훅이 봅니다). 리뷰 기록 `.rail/review/<step>.json` 은 마지막 리뷰 것만 읽습니다(must 마다 고침·미룸이 있어야 장면 확인으로 감). 이것들은 리더가 "다음 할 일"과 스킬을 따라 지킵니다. 무엇을 코드가 막고 무엇을 리더가 지키는지는 [HOW-IT-WORKS 3절](HOW-IT-WORKS.md#3-판정은-누가-하나)의 표에 있습니다.
 - **Claude Code 가 아직 믿지 않은 폴더에서는 작업자 창이 "이 폴더를 믿습니까?"에서 멈춥니다.** `shared` 방식(기본)도 그 폴더에서 Claude 를 한 번도 믿은 적이 없으면 생깁니다(새 레포의 첫 작업자에서 확인), `isolation: worktree` 는 새 worktree 폴더마다 생길 수 있습니다. 기본 선택이 "No, exit" 라서 `worker start` 는 이 화면을 알아보면 일을 맡기지 않고 `[작업자 실패]` 로 끝냅니다. 믿음은 보안 결정이라 레일이 누르지 않습니다. 주인이 그 창에서 믿음을 고른 뒤 창을 닫고 다시 띄우거나, 리더 Claude 를 그 폴더에서 한 번 열어 믿게 합니다(자율 모드나 worktree 면 창은 레일이 닫습니다).
 - **리더가 Orca 오케스트레이션의 작업자로 떠 있으면 `worker start` 가 일을 맡기지 못합니다.** Orca 가 작업자 안에서 `--terminal` 로 일을 맡기는 것을 막기 때문입니다. 리더는 사람이 연 Orca 창에서 띄우세요.
-- **Windows 는 일부만 직접 확인했습니다.** Windows 11 에서 설치, 명령, 훅, `npm test` 를 확인했습니다. `/rail` 대화형 진행, Orca 작업자, automations, Codex 는 아직 보지 않았습니다. 작업자 명령은 Windows 면 PowerShell 문법(`$env:RAIL_ALLOW_TEST_EDIT='1'; claude …`, `cd '…'; …`)으로 씁니다. Orca 의 Windows 터미널 셸이 cmd.exe 이면 이 문법이 맞지 않습니다. 레일 시험은 CI 의 windows-latest 에서 돌지만, 실제 Orca 창에 작업자를 띄우는 부분과 Claude Code 의 Windows 훅 실행은 CI 로 확인할 수 없습니다.
+- **Windows 는 일부만 직접 확인했습니다.** Windows 11 에서 설치, 명령, 훅, `npm test` 를 확인했습니다. `/rail` 대화형 진행, Orca 작업자, automations, Codex 는 아직 보지 않았습니다. 작업자 명령은 Windows 면 PowerShell 문법(`$env:RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'; claude …`, `cd '…'; …`)으로 씁니다. Orca 의 Windows 터미널 셸이 cmd.exe 이면 이 문법이 맞지 않습니다. 레일 시험은 CI 의 windows-latest 에서 돌지만, 실제 Orca 창에 작업자를 띄우는 부분과 Claude Code 의 Windows 훅 실행은 CI 로 확인할 수 없습니다.
 - **Orca 없이 쓰면** 기획과 상태 명령은 되지만, 작업자 띄우기·닫기와 리더 깨우기는 손으로 해야 합니다(하위 에이전트에 명세를 주고 `log worker_start` 로 남기라고 `status` 가 안내합니다. 이때 `log` 는 "손으로 쓰지 마세요" 경고를 내지만 기록은 남깁니다).
 
 ## 12. 문제 해결

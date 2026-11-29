@@ -1,6 +1,7 @@
 // 장면 질문과 답, 장면 확인, 장면 리허설, 되돌림.
 import fs from 'node:fs'
 import path from 'node:path'
+import { deferredText } from './check.mjs'
 import { autonomyOn } from './config.mjs'
 import { F, fail, now, out, read, unquote } from './core.mjs'
 import { partOff, partSkipped } from './parts.mjs'
@@ -24,7 +25,7 @@ export function sceneQuestion(st) {
   const head = rh ? `리허설 결과(스크린샷 ${rh.total}장, 통과 ${rh.pass}/${rh.total})를 보시고` : '장면 점검표대로 직접 해 보시고'
   const sl = staleList(st)
   const tail = sl.length ? `\n이번 마일스톤에서 에이전트 판정으로 고친 시험 ${sl.length}건입니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}` : ''
-  return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}`
+  return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone)}`
 }
 // 사람 답에서 판정(pass/fail)과 본 것을 가른다. "본 것:" 뒤가 있으면 그것, 없으면 판정 낱말 뒤의 말.
 export function parseSceneAnswer(text) {

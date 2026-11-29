@@ -9,8 +9,7 @@ import { RAIL, events, planDoc, put, state, tmp } from './helpers.mjs'
 const HEAD = '| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |\n|---|---|---|---|---|---|---|\n'
 const DONE = '✅ 끝(2026-11-25) 됨'
 const PLAN = planDoc([['M0'], ['M1'], ['M2']])
-const BUDGET_OFF = { sinceProgress: { on: false }, milestone: { on: false } }
-const cfg = (mode) => ({ railVersion: '2.9', commitPolicy: 'auto-local', staleTests: 'agent', autonomy: { mode, budget: BUDGET_OFF } })
+const cfg = (mode) => ({ railVersion: '2.9', commitPolicy: 'auto-local', staleTests: 'agent', autonomy: { mode } })
 const PASS = { total: 3, pass: 3, failed: [], at: '2026-11-25T00:00:00Z' }
 const STALE_START = {
   t: '2026-11-25T00:00:00.000Z', event: 'worker_start', stage: 'milestone', milestone: 'M0', step: 'M0-1', test_edit: true, allowed_by: 'stale', stale_file: '.rail/stale/M0-1.json',

@@ -4,12 +4,8 @@
   "appStart": "",
   "verify": [],
   "codexRoles": ["final-review"],
-  "autonomy": {
-    "mode": "off",
-    "budget": {
-      "costCommand": ""
-    }
-  },
+  "autonomy": { "mode": "off" },
+  "sizeKB": { "CLAUDE.md": 6, "살아 있는 세 줄": 2 },
   "insurance": ["guard-tests", "stop-check", "gate:close"],
   "disabled": []
 }

@@ -249,7 +249,7 @@ describe('proto card 와 proto pick', () => {
 
 describe('자율 모드', () => {
   test('자율 모드에서는 시제품 시작부터 카드까지 사람 없이 돌고, 사람에게는 "어느 변주로" 질문 한 번만 간다', () => {
-    const { root, orca } = protoRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'on', budget: { sinceProgress: { on: false }, milestone: { on: false } } } })
+    const { root, orca } = protoRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } })
     const first = JSON.parse(run(root, ['next', '--json'], orca.env).out)
     assert.equal(first.stop, null)
     assert.match(first.action, /proto start D-09/)

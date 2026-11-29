@@ -185,7 +185,7 @@ describe('④ 스킬에만 있던 장치를 다음 할 일로', () => {
     const o = fakeOrca(root, { split: 'ok' })
     ok(run(root, ['step-start', 'M0-1'], o.env))
     put(root, '.orchestration/M0-1-spec.md', '# M0-1 느낌표\n')
-    assert.match(start(root, o.env).out, /사람이 허락한 시험 고치기\(RAIL_ALLOW_TEST_EDIT=1/)
+    assert.match(start(root, o.env).out, /사람이 허락한 시험 고치기\(.* 답, 이 파일만: tests\/greet\.test\.mjs, tests\/cli\.test\.mjs\)/)
     // 걸리는 시험이 없으면 예전 질문 그대로다.
     assert.ok(status(repo({ rows, config: { autonomy: { mode: 'off' } } })).next.includes('ask "이대로 시작할까요? (시작 / 바꿀 것)" --kind approve'))
     // 표를 만들기 전 안내는 걸리는 시험이 있으면 표를 쓴 뒤 status 를 다시 보라고 한다.
@@ -228,7 +228,7 @@ describe('⑧ 살아 있는 세 줄을 이번 마일스톤에 고쳤나', () => 
     ok(run(root, ['advance', 'check']))
     assert.match(events(root).findLast((e) => e.event === 'stage_advance').living, /^[0-9a-f]{12}$/)
     ok(run(root, ['scene', 'M1', '--result', 'pass', '--note', '봤다']))
-    assert.match(status(root).next, /^M1 를 닫습니다 — 먼저 기획서 "## 살아 있는 세 줄"을 M1 기준으로 고친다/, '줄에 M1 이 있어도 기획 때 적은 것이면 다시 고치라고 한다')
+    assert.match(status(root).next, /^M1 를 닫습니다 — 먼저 기획서 "## 살아 있는 세 줄"을 M1 기준으로 덧붙이지 않고 세 줄로 다시 쓴다/, '줄에 M1 이 있어도 기획 때 적은 것이면 다시 고치라고 한다')
     put(root, 'docs/PLAN.md', planDoc([['M0'], ['M1']]) + living.replace('- 깨진 가정: 없음 (M0)', '- 깨진 가정: T-01 방법 A 가 --tone 으로 깨짐 (M1)'))
     assert.match(status(root).next, /^M1 를 닫습니다 — 먼저 CLAUDE\.md "## 코드 지도"/)
   })

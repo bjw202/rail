@@ -52,7 +52,7 @@ function usageRoot(config = {}, extra = () => []) {
   return root
 }
 const usage = (root) => JSON.parse(run(root, ['usage', '--json']).out)
-const STOPS = ['stop:human', 'stop:busy', 'stop:same_failure', 'stop:budget']
+const STOPS = ['stop:human', 'stop:busy', 'stop:same_failure']
 
 describe('① 시작 틀의 커밋 정책', () => {
   test('틀의 commitPolicy 는 auto-local 이고 자율 모드는 꺼져 있다', () => {
@@ -112,7 +112,7 @@ describe('③ 빼기 후보 계산', () => {
     const u = usage(root)
     assert.deepEqual(u.milestones.map((m) => m.autonomy), [true, true, true])
     assert.ok(!u.candidates.list.includes('stop:human'))
-    for (const id of ['stop:busy', 'stop:same_failure', 'stop:budget']) assert.ok(u.candidates.list.includes(id), id)
+    for (const id of ['stop:busy', 'stop:same_failure']) assert.ok(u.candidates.list.includes(id), id)
   })
 
   test('켜짐은 autonomy.mode 의 policy_change 로 따라가고, auto_start 가 있으면 켜진 것으로 본다', () => {

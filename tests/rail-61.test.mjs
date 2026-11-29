@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, test } from 'node:test'
-import { RAIL, TEST_EDIT_ENV, events, git, planDoc, put, tmp } from './helpers.mjs'
+import { RAIL, events, testEditEnv, git, planDoc, put, tmp } from './helpers.mjs'
 
 const LIB = path.join(path.dirname(RAIL), 'lib')
 function run(root, args, extra = {}) {
@@ -74,7 +74,7 @@ describe('② 허락 답 넓히기', () => {
     for (const a of ['A', 'a', '"A"', 'A로 해 주세요', 'A)']) assert.equal(asked(Q, a)?.by, 'human', a)
   })
   test('"맞음" 도 허락이다', () => {
-    assert.equal(asked('M5-2 에서 시험 고치기를 허락할까요? (맞음 / 다른 방법)', '맞음')?.by, 'human')
+    assert.equal(asked('M5-2 에서 시험 고치기를 허락할까요? (tests/a.test.mjs 12줄) (맞음 / 다른 방법)', '맞음')?.by, 'human')
   })
   test('그 말이 없는 보기의 기호, 거절 섞인 답, step 이름 없는 질문은 허락이 아니다', () => {
     assert.equal(asked(Q, 'B'), null)
@@ -140,8 +140,8 @@ else process.exit(2)
     const cmds = () => readFileSync(path.join(dir, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c[1] === 'create').map((c) => c[c.indexOf('--command') + 1])
     const s = run(r, ['worker', 'start', 'M2-1-fix', '--agent', 'claude', '--role', 'fix'], env)
     ok(s)
-    assert.match(s.out, /이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기\(RAIL_ALLOW_TEST_EDIT=1, tests\/new\.test\.mjs\)/)
-    assert.ok(cmds()[0].startsWith(TEST_EDIT_ENV), cmds()[0])
+    assert.match(s.out, /이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기\(이 파일만: tests\/new\.test\.mjs\)/)
+    assert.ok(cmds()[0].startsWith(testEditEnv('tests/new.test.mjs')), cmds()[0])
     assert.match(readFileSync(path.join(r, '.orchestration/M2-1-fix-spec.md'), 'utf8'), /## 고쳐도 되는 시험 \(레일이 붙임, 이번 마일스톤에 생긴 시험\)\n- tests\/new\.test\.mjs\n/)
     const w = events(r).find((e) => e.event === 'worker_start')
     assert.deepEqual([w.test_edit, w.allowed_by, w.new_tests], [true, 'new-test', ['tests/new.test.mjs']])
@@ -162,21 +162,22 @@ describe('④ 닫기 안내: 결정 접기, CLAUDE.md 지침, 크기 줄', () =>
     return r
   }
   const next = (r) => JSON.parse(run(r, ['status', '--json']).out).next
-  test('크기 줄을 보이고 기준(CLAUDE.md 6KB, 결정과 시험 15KB)을 넘은 것에만 "접기·옮기기 대상"을 붙인다. 닫기는 막지 않는다', () => {
+  test('크기 줄을 보이고 기준(CLAUDE.md 6KB, 결정과 시험 15KB)을 넘은 것에만 "접기·옮기기 대상"을 붙인다. CLAUDE.md 가 넘으면 닫기가 막힌다(구조 평가 판에서 바뀜)', () => {
     const small = next(closing('# 메모\n'))
-    assert.match(small, /크기\(막지 않음\): 기획서 성공 장면 \d+\.\dKB · 결정과 시험 \d+\.\dKB · 화면 \d+\.\dKB · 살아 있는 세 줄 \d+\.\dKB · CLAUDE\.md 0\.0KB\. 그다음 advance close/)
+    assert.match(small, /크기\(CLAUDE\.md·살아 있는 세 줄은 한도를 넘으면 닫기가 막힘\): 기획서 성공 장면 \d+\.\dKB · 결정과 시험 \d+\.\dKB · 화면 \d+\.\dKB · 살아 있는 세 줄 \d+\.\dKB · CLAUDE\.md 0\.0KB\. 그다음 advance close/)
     assert.doesNotMatch(small, /접기·옮기기 대상/)
     const big = closing('# 메모\n' + '가'.repeat(2100), '- T-09 긴 시험 — 시험: 통과 · ' + '나'.repeat(5200) + '\n')
     const n = next(big)
     assert.match(n, /결정과 시험 1[56]\.\dKB 접기·옮기기 대상 · 화면/)
     assert.match(n, /CLAUDE\.md 6\.\dKB 접기·옮기기 대상/)
     assert.doesNotMatch(n, /성공 장면 \S+ 접기/)
-    ok(run(big, ['advance', 'close']))
+    assert.match(run(big, ['advance', 'close']).err, /크기 한도를 넘었습니다: CLAUDE\.md 6\.\dKB \(한도 6KB\)/)
+    ok(run(big, ['advance', 'close', '--size-ok', '다음 닫기 때 줄임']))
   })
   test('이번 마일스톤 결정의 접기와 CLAUDE.md 지침 두 줄을 말하고, 이미 상세 파일을 가리키는 줄은 접기에서 뺀다', () => {
     const n = next(closing('# 메모\n'))
     assert.match(n, /결정 접기\(D-01\) — 줄마다 아래 후보 줄.*docs\/decisions\/<번호>-<짧은 이름>\.md 에 글자 그대로 옮기고.*"결정: 바뀜 \(→ D-xx\) · 상세: <파일>" 한 줄만/)
-    assert.match(n, /CLAUDE\.md 는 모든 세션·작업자가 처음 읽는다\. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮긴다\./)
+    assert.match(n, /CLAUDE\.md 는 모든 세션·작업자가 처음 읽는다\. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob\)로 옮긴다\./)
     assert.match(n, /레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다\./)
     const r = closing('# 메모\n')
     put(r, 'docs/PLAN.md', readFileSync(path.join(r, 'docs/PLAN.md'), 'utf8').replace('결정: 선택함 (A)', '결정: 선택함 (A) · 다시 볼 조건: 1만 개 · 상세: docs/decisions/D-01-방법.md'))

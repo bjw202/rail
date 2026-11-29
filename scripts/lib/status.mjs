@@ -1,9 +1,8 @@
 // 위치와 "다음 할 일" 문구: status, precompact 명령.
 import { autonomy, autonomyOn, commitPolicy, loadConfig, railVersion, versionLabel } from './config.mjs'
 import { F, RAIL_CMD, out, read, strList, today } from './core.mjs'
-import { NO_COST } from './budget.mjs'
-import { draftScenes, gradeLine, livingMark, nextOpenMilestone, openRisks, readSheet, section, sheetProblems, unplanned } from './docs.mjs'
-import { featureHint } from './check.mjs'
+import { draftScenes, gradeLine, kb, livingMark, nextOpenMilestone, openRisks, readSheet, section, sheetProblems, sizeKB, sizeOf, unplanned } from './docs.mjs'
+import { featureHint, reviewProblems } from './check.mjs'
 import { disabledParts, partOff } from './parts.mjs'
 import { activeRows, isActive, isDone, isFeatureRole, isFixRole, isImplRole, isReviewRole, isTestRole, planProblems, planViolations, readPlan, startable, stepList } from './plan.mjs'
 import { protoCard, protoNext } from './proto.mjs'
@@ -50,19 +49,19 @@ export function cardHint(d, m, st) {
 }
 // 닫기 전에 할 것: 기획서 "## 살아 있는 세 줄"을 이 마일스톤 동안 고치지 않았으면 고치기(장면 확인으로 갈 때 남긴 지문과 같으면 안 고친 것,
 // 지문이 없는 옛 기록이면 줄에 Mx 가 있는지 본다), 결정 접기, CLAUDE.md 코드 지도 맞추기, 크기 줄. 관문은 아니고 다음 할 일만 알려 준다. 계획 밖 결정 수는 코드가 센 값(docs.mjs unplanned)을 적게 한다.
-// 크기 기준(KB, 넘으면 "접기·옮기기 대상"이라고만 붙인다. 막지 않는다).
-const SIZE_MAX = { 'CLAUDE.md': 6, '결정과 시험': 15 }
-const kb = (name, t) => `${name} ${(Buffer.byteLength(t) / 1024).toFixed(1)}KB${Buffer.byteLength(t) > (SIZE_MAX[name] ?? Infinity) * 1024 ? ' 접기·옮기기 대상' : ''}`
-export const sizeLine = (sh) => `크기(막지 않음): 기획서 ${['성공 장면', '결정과 시험', '화면', '살아 있는 세 줄'].map((n) => kb(n, (sh?.text ?? '').split(/\n(?=## )/).filter((x) => x.startsWith(`## ${n}`)).join('\n'))).join(' · ')} · ${kb('CLAUDE.md', read(F.claude) ?? '')}`
+// 크기 줄: 한도(docs.mjs sizeKB)를 넘은 것에 "접기·옮기기 대상". CLAUDE.md 와 살아 있는 세 줄은 닫기 관문도 막는다.
+export const sizeLine = (sh, lim = sizeKB()) => `크기(CLAUDE.md·살아 있는 세 줄은 한도를 넘으면 닫기가 막힘): 기획서 ${['성공 장면', '결정과 시험', '화면', '살아 있는 세 줄', 'CLAUDE.md'].map((n) => `${n} ${kb(sizeOf(sh, n))}${sizeOf(sh, n) > (lim[n] ?? Infinity) * 1024 ? ' 접기·옮기기 대상' : ''}`).join(' · ')}`
 const beforeClose = (sh, m, st) => {
   const mark = readEvents().findLast((e) => e.event === 'stage_advance' && e.to === 'check' && e.milestone === m)?.living
   const g = unplanned(st, sh)
-  const living = (mark ? mark !== livingMark(sh) : new RegExp(`\\b${m}\\b`).test(sh?.living.join('\n') ?? '')) ? '' : `기획서 "## 살아 있는 세 줄"을 ${m} 기준으로 고친다(- 깨진 가정: / - 계획 밖 결정: ${g?.id === m ? `누적 ${g.total}번 (${m} ${g.now})` : `<누적 N번> (${m} <이번 수>)`} · 계획 변경: / - 다음 장면:). "## 나중에" 도 본다. `
+  const living = (mark ? mark !== livingMark(sh) : new RegExp(`\\b${m}\\b`).test(sh?.living.join('\n') ?? '')) ? '' : `기획서 "## 살아 있는 세 줄"을 ${m} 기준으로 덧붙이지 않고 세 줄로 다시 쓴다(- 깨진 가정: / - 계획 밖 결정: ${g?.id === m ? `누적 ${g.total}번 (${m} ${g.now})` : `<누적 N번> (${m} <이번 수>)`} · 계획 변경: / - 다음 장면:). "## 나중에" 도 본다. `
   const base = st.gates.plan_marks?.[m]
   const fold = (sh?.marks ?? []).filter((x) => !x.line.includes('docs/decisions/') && ((sh.ms.find((y) => y.id === m)?.risks ?? []).includes(x.id) || (base && !base.includes(x.id)) || /결정\s*[:：]\s*바뀜/.test(x.line))).map((x) => x.id)
   const folding = fold.length ? `결정 접기(${[...new Set(fold)].join(', ')}) — 줄마다 아래 후보 줄(들여쓴 "  - A …")과 긴 설명을 docs/decisions/<번호>-<짧은 이름>.md 에 글자 그대로 옮기고(시제품 카드가 있으면 그 파일 끝에 덧붙인다), 기획서 줄에는 번호·상태 말(코드가 읽는 "결정: 선택함 (…)" 등 그대로)·고른 것·다시 볼 조건·"상세: docs/decisions/<파일>" 만 남긴다. 다른 결정이 바꾼 옛 결정은 "결정: 바뀜 (→ D-xx) · 상세: <파일>" 한 줄만. ` : ''
+  const long = (sh?.scenes ?? []).filter((x) => !x.body.some((l) => /docs\/scenes\//.test(l)) && Buffer.byteLength(x.body.join('\n')) > sizeKB().장면 * 1024).map((x) => x.id)
+  const scenes = long.length ? `장면 접기(${long.join(', ')}) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄(자동 확인·진짜 자료·착수 전·이어지는 step·걸리는 시험, 짧게)만 남기고, 고침 이력·깨지는 경우·사람이 볼 점 상세는 docs/scenes/<번호>.md 로 옮겨 "- 상세: docs/scenes/<번호>.md" 로 가리킨다. ` : ''
   const map = section(read(F.claude) ?? '', /코드\s*지도/).join('\n')
-  return `먼저 ${living}${folding}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '고친다'}(폴더·모듈마다 맡은 일 한 줄, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
+  return `먼저 ${living}${folding}${scenes}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '고친다'}(폴더·모듈마다 맡은 일 한 줄, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 .claude/rules/<이름>.md(머리말 paths: 에 glob)로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
 }
 // 표 승인 질문. 기획서의 "- 걸리는 시험: <파일> — …" 파일이 표의 어느 줄 "고쳐도 되는 파일" 안이면 그 step 의 시험 고치기 허락을 같은 질문에 묶는다.
 const lockedTests = (rm) => (rm?.scenes ?? []).flatMap((s) => s.body.map((l) => l.match(/^\s*[-*]\s*걸리는\s*시험\s*[:：]\s*`?([^\s`,]+)/)?.[1]).filter(Boolean))
@@ -127,7 +126,7 @@ export function describe(st) {
     const feat = (id) => isFeatureRole(row(id)) && !partOff('feature-check')
     // 기능이 아닌 줄의 작업자를 이미 닫았으면 다시 띄우라 하지 않고 끝내는 쪽을 안내한다(리뷰면 리뷰 기록의 must 를 본다).
     const closed = (id) => !hasWorker.has(id) && readEvents().some((e) => e.milestone === m && e.event === 'worker_closed' && e.step === id)
-    const finish = (id) => `작업자를 닫았습니다 — ${isolated(roleFlag(row(id))) ? '' : `${commitHint(row(id))} → `}step-done ${id} --note "<시험 결과 한 줄>" [--commit <해시>]${isReviewRole(row(id)) ? `. .rail/review/${id}.json 에 must 가 있으면 step-done 뒤 표에 맡는 쪽 "고침" 줄(완료 기준 = 그 must 의 재현이 통과)을 더한다` : ''} (작업자가 실패해 다시 띄울 때만 worker start)`
+    const finish = (id) => `작업자를 닫았습니다 — ${isolated(roleFlag(row(id))) ? '' : `${commitHint(row(id))} → `}step-done ${id} --note "<시험 결과 한 줄>" [--commit <해시>]${isReviewRole(row(id)) ? `. .rail/review/${id}.json 에 must 가 있으면 step-done 뒤 표에 맡는 쪽 "고침" 줄(완료 기준 = 그 must 의 재현이 통과)을 더하고, must 마다 그 기록에 "fixed": "<고친 step> <커밋>" 또는 미루면 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다(장면 확인 전에 코드가 본다)` : ''} (작업자가 실패해 다시 띄울 때만 worker start)`
     const go = (id) => (feat(id) ? featureHint(st, row(id), startHint(row(id)), (s) => afterWorker(row(id), s), isolated('fix') ? '' : commitHint(row(id))) : hasWorker.has(id) ? doneHint(row(id)) : closed(id) ? finish(id) : `${startHint(row(id))}. 그다음 ${doneHint(row(id))}`)
     const approveAsk = (rs) => `ask "${startQ(rs, rm)}" --kind approve`
     if (!rows?.length)
@@ -152,8 +151,8 @@ export function describe(st) {
       else if (reopened(st))
         next = `고칠 줄 더하기 — ${reopened(st)}. docs/plan/${m}.md 에 항목마다 맡는 쪽 "고침" 줄(완료 기준 = 그 항목이 리허설에서 통과)을 더하고 step-start`
       else {
-        const vs = verifyStatus(st)
-        next = vs.problems.length ? `${m} step 이 모두 끝났습니다. 먼저 바깥 정답 검증기 — ${vs.problems[0]}. 실패하면 고칠 step 을 표에 더한다` : `${m} step 이 모두 끝났습니다. 장면 확인으로 넘어갑니다 (advance check)`
+        const [vs, rp] = [verifyStatus(st), partOff('review-must') ? [] : reviewProblems(st)]
+        next = rp.length ? `${m} step 이 모두 끝났습니다. 먼저 ${rp[0]}. 고칠 것은 표에 고침 줄을 더한다` : vs.problems.length ? `${m} step 이 모두 끝났습니다. 먼저 바깥 정답 검증기 — ${vs.problems[0]}. 실패하면 고칠 step 을 표에 더한다` : `${m} step 이 모두 끝났습니다. 장면 확인으로 넘어갑니다 (advance check)`
         skill = 'rail'
       }
     }
@@ -209,8 +208,7 @@ export function cmdStatus({ flags }) {
   const workers = openWorkers(st)
   const stepText = steps.length ? `\nstep (${st.milestone}):\n${steps.map((x) => `  ${x.mark} ${x.step} ${x.role}`).join('\n')}` : ''
   const workerText = workers.length ? `\n작업자: ${workers.map((w) => `${w.step}(${w.agent ?? '?'}, ${w.role ?? '?'}, 창 ${w.terminal ?? '?'}, 일 ${w.dispatch ?? '?'})`).join(', ')}` : ''
-  const noCost = autonomyOn() && !autonomy().budget.costCommand ? `\n[경고] ${NO_COST}` : ''
-  const text = `위치: ${d.position}\n기다리는 것: ${d.waiting}\n다음 할 일: ${d.next}${d.grade ? `\n기획 성적: 계획 밖 결정 ${d.grade}` : ''}${noCost}${workerText}${stepText}`
+  const text = `위치: ${d.position}\n기다리는 것: ${d.waiting}\n다음 할 일: ${d.next}${d.grade ? `\n기획 성적: 계획 밖 결정 ${d.grade}` : ''}${workerText}${stepText}`
   if (flags.hook && flags.compact) {
     softLog('compact_resumed', st, { session: input.session_id ?? null, source: input.source ?? null })
     const again = `압축됐다. docs/RAIL.md 와 지금 마일스톤의 step 표${st.milestone ? `(docs/plan/${st.milestone}.md)` : ''}를 다시 읽고, 진행 중 작업자를 \`${RAIL_CMD} status\` 로 확인한 뒤 이어서 하라.`

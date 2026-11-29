@@ -1,7 +1,8 @@
 // 기능 확인: 기능 줄의 작업자가 끝나면 만들지 않은 새 작업자가 완료 기준을 어기는 경우를 찾는다.
 // 결과는 .rail/check/<step>.json({"must":[...],"nice":[...]}), 재현 시험은 .rail/check/<step>/*.test.mjs(점 폴더라 node --test 가 저절로 돌리지 않는다).
 import path from 'node:path'
-import { F, read } from './core.mjs'
+import { F, ROOT, gitIn, isGitTop, read } from './core.mjs'
+import { isDone, readPlan } from './plan.mjs'
 import { readEvents } from './state.mjs'
 import { openWorkers } from './workers.mjs'
 
@@ -50,4 +51,28 @@ export function featureHint(st, row, startHint, after, commit = '') {
     fixing: `고침 작업자의 worker_done 이 오면 ${after(`${s}-fix`)} → ${done}`,
     ready: `확인 끝(must ${c?.must?.length ?? 0}건, nice ${c?.nice?.length ?? 0}건) — ${keep}(이미 했으면 건너뜀). ${c?.must?.length && commit ? `고친 코드 — ${commit} 고침 보고에 지도와 다른 구조가 있으면 코드 지도도 함께 고친다. ` : ''}그다음 ${done}`
   }[k]
+}
+// 마지막 리뷰(표의 마지막 "마지막 리뷰" 줄)의 .rail/review/<step>.json. must 마다 "fixed": "<고친 step> <커밋>" 또는 "deferred": "<까닭 한 줄>" 이 있어야
+// 장면 확인으로 간다(advance check, gates.mjs). 미룬 것은 장면 질문과 판정 대기 글에 싣는다.
+export function finalReview(m) {
+  const row = readPlan(m)?.rows.findLast((r) => /마지막\s*리뷰/.test(r.role))
+  let must = null
+  try {
+    must = row && JSON.parse(read(path.join(ROOT, `.rail/review/${row.step}.json`)) ?? 'null')?.must
+  } catch {}
+  return row ? { step: row.step, rel: `.rail/review/${row.step}.json`, must: Array.isArray(must) ? must : null } : null
+}
+const said = (v) => typeof v === 'string' && v.trim()
+export function reviewProblems(st) {
+  const r = finalReview(st.milestone)
+  if (!r) return []
+  if (!r.must) return [`마지막 리뷰 기록 ${r.rel} 이 없거나 읽지 못합니다 ({"must":[{"what","where","repro"}],"nice":[]} 꼴)`]
+  const done = new Set([...readPlan(st.milestone).rows.filter((x) => isDone(x.status)).map((x) => x.step), ...readEvents().filter((e) => e.milestone === st.milestone && e.event === 'worker_closed').map((e) => e.step)])
+  const fixed = (x) => { const [, s, c] = String(x?.fixed ?? '').match(/(M\d+-[\w-]+)\s+([0-9a-f]{7,40})\b/i) ?? []; return done.has(s) && (!isGitTop() || gitIn(['cat-file', '-e', `${c}^{commit}`]).ok) }
+  const open = r.must.map((x, i) => [x, i]).filter(([x]) => !said(x?.deferred) && !fixed(x))
+  return open.length ? [`마지막 리뷰 ${r.step} 의 must ${open.length}건이 처리되지 않았습니다(${open.map(([x, i]) => `#${i + 1} ${String(x?.what ?? '').slice(0, 40)}`).join(' / ')}). ${r.rel} 의 그 must 에 "fixed": "<고친 step> <커밋>"(끝난 step 이나 닫힌 고침 작업자, 있는 커밋) 또는 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다`] : []
+}
+export const deferredText = (m) => {
+  const d = (finalReview(m)?.must ?? []).filter((x) => said(x?.deferred))
+  return d.length ? `\n마지막 리뷰의 꼭 고칠 것 가운데 고치지 않고 미룬 ${d.length}건입니다:\n${d.map((x) => `- ${x.what} — 미룬 까닭: ${x.deferred}`).join('\n')}` : ''
 }
