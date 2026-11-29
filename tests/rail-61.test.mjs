@@ -177,7 +177,7 @@ describe('④ 닫기 안내: 결정 접기, CLAUDE.md 지침, 크기 줄', () =>
   test('이번 마일스톤 결정의 접기와 CLAUDE.md 지침 두 줄을 말하고, 이미 상세 파일을 가리키는 줄은 접기에서 뺀다', () => {
     const n = next(closing('# 메모\n'))
     assert.match(n, /결정 접기\(D-01\) — 줄마다 아래 후보 줄.*docs\/decisions\/<번호>-<짧은 이름>\.md 에 글자 그대로 옮기고.*"결정: 바뀜 \(→ D-xx\) · 상세: <파일>" 한 줄만/)
-    assert.match(n, /CLAUDE\.md 는 모든 세션·작업자가 처음 읽는다\. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob\)로 옮긴다\./)
+    assert.match(n, /CLAUDE\.md 는 모든 세션·작업자가 처음 읽는다\. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE\.md\)로 옮긴다\./)
     assert.match(n, /레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다\./)
     const r = closing('# 메모\n')
     put(r, 'docs/PLAN.md', readFileSync(path.join(r, 'docs/PLAN.md'), 'utf8').replace('결정: 선택함 (A)', '결정: 선택함 (A) · 다시 볼 조건: 1만 개 · 상세: docs/decisions/D-01-방법.md'))

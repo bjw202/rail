@@ -156,6 +156,20 @@ describe('③ 닫을 때 크기 확인', () => {
   })
 })
 
+describe('② 덧붙임: 자율 모드는 표 승인을 묻지 않으므로 걸리는 시험 허락을 따로 묻게 한다 (tiny-structure 리허설)', () => {
+  test('기획서에 걸리는 시험이 있고 자율 모드면 step 표 안내가 허락 질문 꼴을 알린다. 없으면 붙이지 않는다', () => {
+    const make = (locked) => {
+      const r = tmp('railat-')
+      put(r, '.rail/config.json', JSON.stringify({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } }))
+      put(r, 'docs/PLAN.md', planDoc([['M0']]).replace('- 착수 전: 없음', `${locked ? '- 걸리는 시험: tests/greet.test.mjs — 느낌표\n' : ''}- 착수 전: 없음`))
+      put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M0', step: null, closed: [], gates: { scene_checked: {} } }))
+      return JSON.parse(run(r, ['status', '--json']).out).next
+    }
+    assert.match(make(true), /자율 모드라 묻지 않고 첫 step-start\. 기획서의 걸리는 시험은 그 step 의 작업자를 띄우기 전에 "<step> 에서 시험 고치기를 허락할까요\? \(tests\/<파일>:<줄> 과 까닭\)" 로 묻는다/)
+    assert.doesNotMatch(make(false), /걸리는 시험은 그 step/)
+  })
+})
+
 describe('④ 같은 실패를 세는 값은 하나', () => {
   const stop = (r, extra = {}) => runHook('stop-check.mjs', { hook_event_name: 'Stop', cwd: r, stop_hook_active: true, ...extra }, { RAIL_STOP_CHECK_CMD: 'node -e "process.exit(1)"' })
   const holds = (config) => {
@@ -181,9 +195,9 @@ describe('⑤ 장면 접기와 Codex 마지막 리뷰의 파일별 규칙', () =
     put(r, 'docs/plan/M0.md', `${HEAD}| M0-1 | 기능 | a | b | 없음 | c | ✅ 끝(2026-11-29) 됨 |\n`)
     put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'check', milestone: 'M0', step: null, closed: [], gates: { plan_marks: { M0: [] }, scene_checked: { M0: { result: 'pass', note: '봤다' } } } }))
     const n = JSON.parse(run(r, ['status', '--json']).out).next
-    assert.match(n, /장면 접기\(S1\) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄.*docs\/scenes\/<번호>\.md 로 옮겨 "- 상세: docs\/scenes\/<번호>\.md" 로 가리킨다/)
+    assert.match(n, /장면 접기\(S1\) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄.*docs\/scenes\/<번호>\.md 에 글자 그대로 옮겨 "- 상세: docs\/scenes\/<번호>\.md" 로 가리킨다/)
     assert.match(n, /살아 있는 세 줄"을 M0 기준으로 덧붙이지 않고 세 줄로 다시 쓴다/)
-    assert.match(n, /특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob\)로 옮긴다/)
+    assert.match(n, /특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE\.md\)로 옮긴다/)
   })
   test('규칙 고르기: paths 가 이번 변경에 닿는 규칙, paths 없는 규칙, 바뀐 파일이 든 폴더의 CLAUDE.md 만', () => {
     const r = tmp('railrl-')
