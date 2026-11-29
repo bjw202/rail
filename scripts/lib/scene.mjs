@@ -112,12 +112,12 @@ export function recordScene(st, id, result, note, stale = 0) {
 // 기계 확인(리허설이 있으면 모두 통과)이 못 잡은 "안 됨"인데 본 것이 비었으면, 그때 "본 것:" 든 고침 줄 수를 device 로 남기고, 그 수가 늘어야 고치는 step 을 연다("진단" 줄은 먼저). 기계가 잡은 실패는 그 재현이 곧 증거다.
 const seenCount = (st, id) => fixLines().flatMap((s) => s.lines).filter((l) => [id, st.milestone].some((x) => new RegExp(`\\b${x}\\b`).test(l)) && /본\s*것\s*[:：]\s*[^\s)]/.test(l)).length
 const deviceNeed = (st, id, result, note, rh) => (result === 'fail' && (!rh || rh.pass === rh.total) && bareSeen(note) ? { device: seenCount(st, id) } : {})
-const DEVICE_HINT = '기계 확인은 모두 통과했고 주인이 본 것이 없습니다. 고치기 전에 주인에게 그 기기에서 볼 짧은 확인(주소·누를 곳·보거나 들을 것)을 묻거나 진단 줄(맡는 쪽 "진단")을 먼저 열고, 본 것(주인 말 그대로·진단 숫자·영상 경로·들린 낱말)을 기획서 그 장면에 "- 고침(<Mx>, 본 것: …): …" 줄로 적습니다'
+const DEVICE_HINT = '기계 확인은 모두 통과했는데 주인이 "안 됨"이라 했고 주인 기기에서 본 것이 없습니다. 고치기 전에 주인에게 그 기기에서 볼 짧은 확인(주소·누를 곳·보거나 들을 것)을 묻거나 진단 줄(맡는 쪽 "진단")을 먼저 열고, 본 것(주인 말 그대로·진단 숫자·영상 경로·들린 낱말)을 기획서 그 장면에 "- 고침(<Mx>, 본 것: …): …" 줄로 적습니다'
 export function deviceProblems(st, row) {
   const f = readEvents().findLast((e) => e.event === 'scene_check')
   const id = f?.milestone_judged ?? f?.milestone
   if (/진단/.test(row.role) || !f || !('device' in f) || (id !== st.milestone && !/고침/.test(row.role)) || seenCount(st, id) > f.device) return []
-  return [`${id} 의 장면을 주인이 "안 됨"이라 했는데 주인 기기에서 본 것이 없습니다. ${DEVICE_HINT}`]
+  return [`${id}: ${DEVICE_HINT}`]
 }
 
 // 사람 장면 확인 앞의 관문: 바깥 정답 검증기(있으면)와 장면 리허설 기록.
