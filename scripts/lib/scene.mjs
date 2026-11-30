@@ -112,7 +112,7 @@ export function recordScene(st, id, result, note, stale = 0) {
   appendLog('scene_check', st, st.gates.scene_checked[id])
   if (stale && result === 'pass') appendLog('stale_approved', st, { n: stale, lines: staleList(st).map(({ file, line, step }) => ({ file, line, step })) })
   out(`[장면 확인] ${id} ${result}`)
-  if (result === 'fail') out(`안 됨으로 기록했습니다. reopen 으로 step 진행 단계로 되돌리고 고칠 step 을 표에 더하세요.${'device' in st.gates.scene_checked[id] ? ` ${DEVICE_HINT}` : ''}`)
+  if (result === 'fail') out(`안 됨으로 기록했습니다. 고치면 reopen 으로 step 진행 단계로 되돌리고 고칠 step 을 표에 더하세요. 고치지 않기로 하면 결정 질문(--kind decide)의 답 뒤 같은 리허설로 ask --scene.${'device' in st.gates.scene_checked[id] ? ` ${DEVICE_HINT}` : ''}`)
 }
 
 // ---------- 주인 기기 증거 ----------
