@@ -83,7 +83,7 @@ stateDiagram-v2
 | 12. 마지막 리뷰 | 표의 마지막 줄("마지막 리뷰")은 역할 `final-review` 로 읽히고, `codexRoles`(기본 `["final-review"]`)에 있으므로 Codex 로 띄우라고 안내합니다. `codex` 명령이 PATH 에 없으면 `worker start` 가 Claude 로 대신 띄우고 경고와 `codex_missing` 을 남깁니다. Codex 로 띄우면 `worker start` 가 이번 마일스톤에 바뀐 파일에 걸리는 `.claude/rules/*.md`(머리말 `paths:` 의 glob)·paths 없는 규칙·그 폴더의 `CLAUDE.md` 를 명세 끝에 붙입니다(Codex 는 이것들을 읽지 않음, `rules.mjs`) | `worker start Mx-N --agent codex --role final-review` | 지시서가 가리키는 `.rail/review/<step>.json`. 기능이 아닌 줄의 작업자를 닫으면 안내가 다시 띄우라 하지 않고 커밋 관문·`step-done` 과 "리뷰 기록에 must 가 있으면 고침 줄을 더하고, must 마다 `fixed`(고친 step·커밋) 또는 `deferred`(까닭)를 적는다"를 냅니다 | 없음 |
 | 13. 검증기와 장면 단계 | 모든 step 이 ✅ 이면, 마지막 리뷰 기록의 must 에 처리가 빠졌으면 그것부터, 검증기(`verify` 설정)가 있을 때 마지막 step 뒤에 `verify` 를 돌리라고 안내합니다. 그다음 장면 확인 단계로 갑니다(`advance check` 는 처리 안 된 must 가 있으면 막음) | `verify`, `advance check` | 사건 `verify_run` | 없음 |
 | 14. 리허설 | 리더가 점검표 `.rail/rehearsal/Mx/checklist.md`(0번은 "지금 화면이 오늘 빌드인가")와 지시서를 쓰고 리허설 작업자를 띄웁니다. 작업자는 항목마다 스크린샷과 `result.json` 을 씁니다. 리더가 기록하면 통과 수가 상태에 남습니다. 자율 모드에서 실패가 모두 기계로 가릴 수 있는 항목이면 사람에게 묻기 전에 마일스톤마다 두 번까지 스스로 고칩니다 | `worker start Mx-rehearsal --role rehearsal`, `rehearsal-record Mx`, `reopen --self-fix` | `.rail/rehearsal/Mx/`; `state.json` 의 `gates.rehearsed` | 없음 |
-| 15. 장면 판정 | 스크립트가 질문 문구를 만듭니다(리허설 숫자와 답 예시, 마지막 리뷰에서 미룬 must 와 까닭이 듭니다. 판정 대기 글에도 같은 목록). 사람의 답에서 "됨/안 됨"과 "본 것"을 스크립트가 가르고, 판정이 없거나("추천대로"처럼 지시 말뿐이면 본 것으로도 받지 않음) "됨"에 본 것이 없으면 한 번 더 물으라고 합니다. "안 됨"은 본 것이 없어도 한 번에 적습니다. 장면 질문이 열려 있는 동안 `scene` 명령은 거절하고, 이미 판정이 적힌 마일스톤에 다시 적지 않습니다(판정은 한 줄). "안 됨"이면 `reopen` 으로 step 단계로 돌아가 고칠 줄을 더합니다. 리허설이 모두 통과한(리허설이 없으면 검증기만 본) 장면의 "안 됨"에 본 것이 비었으면 그때 "본 것:" 든 고침 줄 수를 `device` 로 남기고, 고치는 `step-start` 는 기획서 그 장면에 `- 고침(<Mx>, 본 것: …)` 줄이 새로 생겨야 엽니다(맡는 쪽 "진단" 줄은 먼저 열림) | `ask --scene`, `answer "됨. 본 것: …"`, `scene Mx --result pass\|fail --note "…"`, `reopen` | `state.json` 의 `gates.scene_checked`; 사건 `scene_check` | 없음 |
+| 15. 장면 판정 | 스크립트가 질문 문구를 만듭니다(리허설 숫자와 답 예시, 마지막 리뷰에서 미룬 must 와 까닭이 듭니다. 판정 대기 글에도 같은 목록). 사람의 답에서 "됨/안 됨"과 "본 것"을 스크립트가 가르고, 판정이 없거나("추천대로"처럼 지시 말뿐이면 본 것으로도 받지 않음) "됨"에 본 것이 없으면 한 번 더 물으라고 합니다. "안 됨"은 본 것이 없어도 한 번에 적습니다. 장면 질문이 열려 있는 동안 `scene` 명령은 거절하고, 이미 판정이 적힌 마일스톤에 다시 적지 않습니다(판정은 질문 하나에 한 줄). "안 됨"이면 고칠지 정합니다. 고치면 `reopen` 으로 step 단계로 돌아가 고칠 줄을 더합니다. 고치지 않기로 하면(알고 감수하기, `scene.mjs:accepted`) 리더가 고칠 안과 "그대로 두기"를 `ask "D-xx: …" --kind decide` 로 묻고, 그 답이 "안 됨" 뒤에 있고 사이에 `step-start` 가 없으면 같은 리허설로 `ask --scene` 을 한 번 더 할 수 있습니다. 다시 묻는 질문 끝에 "고치지 않기로 한 것: <결정 질문 첫 문장> → 답"이 붙고, 새 판정에는 `accepted`(첫 "안 됨"의 본 것과 결정 답)가 붙으며 첫 "안 됨"은 사건 기록에 그대로 남습니다. 결정 답 없이는 `ask --scene` 도 `scene` 도 거절합니다. 리허설이 모두 통과한(리허설이 없으면 검증기만 본) 장면의 "안 됨"에 본 것이 비었으면 그때 "본 것:" 든 고침 줄 수를 `device` 로 남기고, 고치는 `step-start` 는 기획서 그 장면에 `- 고침(<Mx>, 본 것: …)` 줄이 새로 생겨야 엽니다(맡는 쪽 "진단" 줄은 먼저 열림) | `ask --scene`, `answer "됨. 본 것: …"`, `scene Mx --result pass\|fail --note "…"`, `reopen` | `state.json` 의 `gates.scene_checked`; 사건 `scene_check` | 없음 |
 | 16. 닫기 | 리더가 기획서 "살아 있는 세 줄"을 이 마일스톤 기준으로 덧붙이지 않고 다시 쓰고(장면 확인으로 갈 때 남긴 지문과 같으면 안내가 짚습니다. 계획 밖 결정 수는 스크립트가 센 값을 적으라고 안내), 이번 마일스톤에서 정한 결정(착수 전 D·T, 계획 밖 결정, `결정: 바뀜` 인 옛 결정 가운데 아직 `docs/decisions/` 를 가리키지 않는 줄)을 접고(후보 줄과 긴 설명을 `docs/decisions/<번호>-<짧은 이름>.md` 에 글자 그대로 옮기고, 기획서 줄에는 번호·상태 말·고른 것·다시 볼 조건·상세 파일만. 시제품 카드가 있으면 그 끝에 덧붙임), `CLAUDE.md` 코드 지도를 이번 코드에 맞게 고칩니다(틀 문구면 만듭니다). 안내 맨 앞에 이번 마일스톤 번호가 든 고침 줄이 있는 장면마다 지금까지 고친 횟수(장면과 `docs/scenes/<번호>.md` 의 `- 고침(` 줄 수, `docs.mjs:fixCountLine`)를 보이고, 3번 이상이면 덧대기보다 설계를 다시 볼지 주인에게 묻게 합니다(막지 않음). 같은 안내가 상세 파일을 가리키지 않는 긴 장면(하나당 `sizeKB.장면`, 기본 1.5KB 초과)을 `docs/scenes/<번호>.md` 로 접으라 하고(장면 줄에는 지금 사실 한두 줄과 레일이 읽는 머리 줄, "- 상세: docs/scenes/<번호>.md"), `CLAUDE.md` 에는 지금 사실만 한 번 적고 명령 옵션 설명은 스크립트 도움말로, 특정 파일·폴더용 규칙은 `.claude/rules/<이름>.md`(머리말 `paths:`)로 옮기며, 레일이 고쳐서 필요 없어진 배운 규칙과 기계 검사로 바뀐 배운 규칙은 지우라고 하고, 크기 줄(기획서 성공 장면·결정과 시험·화면·살아 있는 세 줄과 `CLAUDE.md` 의 KB)을 보입니다. 한도(`docs.mjs:sizeKB`, config `sizeKB`)를 넘은 것에 "접기·옮기기 대상"이 붙고, `CLAUDE.md`(6KB)·살아 있는 세 줄(2KB)이 넘으면 닫기 관문이 막습니다(`advance close --size-ok "<까닭>"` 이면 경고로 넘기고 `gate_warning` 에 까닭이 남음). 접기는 지침이고 코드는 하지 않습니다. 이미 있는 제품의 기획서·`CLAUDE.md` 도 다음 닫기 때 이 안내와 관문으로 새 꼴로 옮깁니다. 접은 줄도 결정 판정(`docs.mjs:decisionStatus`)·계획 밖 결정 수(`unplanned`)·시제품 카드 인식(`cardFile`·`protoCard`)이 같게 읽습니다(hbo-tube 기획서 사본을 기계로 접어 28줄 모두 같은 판정, 시제품 카드 둘 그대로임을 확인). 닫으면 지도 줄 끝에 `✅ (날짜)` 가 붙고, 다음 마일스톤이 있으면 `decide`, 없으면 `done` 으로 갑니다. `done` 에서 주인이 기능을 더하자고 하면 `status` 가 기획서의 관련 장면·결정·깨진 가정·"## 나중에"·확인 기록의 `nice` 와 지금 코드·시험을 먼저 읽고, 바뀔 것을 보여 주고, 같은 기획서를 고쳐 승인받으라고 안내합니다. 지도에 새 번호가 생기면 달라진 범위와 완료 기준을 승인받았는지 본 뒤 `advance decide` 를 안내합니다. 빼기 후보를 알리고, 꺼 둔 부품을 다시 켜고, `notify.bot` 이 있으면 Orca 로 한 줄 요약을 보냅니다 | `advance close` | `docs/PLAN.md`; `state.json` 의 `closed`, `gates.unplanned`; 사건 `milestone_closed`, `stage_advance` | 없음 |
 
 ### 계획 밖 결정 수는 이렇게 셉니다
@@ -181,10 +181,10 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 빼기 후보는 최근 닫힌 마일스톤 세 개 모두에서 일하지 않은 부품입니다(`scripts/lib/usage.mjs:usage`). "일하지 않음"은 부품마다 다르게 봅니다.
 
-- **막는 부품**(`gate:close`, `feature-check`, `review-must`, 훅 둘): 한 번도 막지 않았으면 후보입니다. 다만 막지 않고 일하는 몫을 사건 기록 밖에서 세는 부품(`PARTS` 의 `found`)은 그것도 0 이어야 합니다. 지금은 `feature-check` 하나로, 그 마일스톤의 확인 기록(`.rail/check/<Mx>-*.json`) 가운데 must 가 있었던 수입니다(`usage` 표에 "찾음n"). 확인 작업자가 must 를 찾아 고침으로 이어진 마일스톤은 막음이 0 이어도 일한 것입니다. 같은 꼴(막음만 세는데 실제 값은 다른 곳에 남는 부품)을 `PARTS` 전체에서 훑었고, 나머지는 보험(`gate:close`·훅 둘)이라 후보 계산에 들지 않거나 막음·작동 자체가 일입니다.
+- **막는 부품**(`gate:close`, `feature-check`, `review-must`, 훅 둘): 한 번도 막지 않았으면 후보입니다. 다만 막지 않고 일하는 몫을 사건 기록 밖에서 세는 부품(`PARTS` 의 `found`)은 그것도 0 이어야 합니다. 지금은 둘입니다. `feature-check` 는 그 마일스톤의 확인 기록(`.rail/check/<Mx>-*.json`), `review-must` 는 리뷰 기록(`.rail/review/<Mx>-*.json`) 가운데 must 가 있었던 수입니다(`usage` 표에 "찾음n"). must 가 있어 처리할 일이 있었던 마일스톤은 must 를 미리 모두 처리해 막음이 0 이어도 일한 것입니다(hbo-tube M9 must 5·M10 must 4 가 모두 `fixed` 였는데 `review-must` 가 두 번 후보로 떴음). 같은 꼴(막음만 세는데 실제 값은 다른 곳에 남는 부품)을 `PARTS` 전체에서 훑었고, 보험(`gate:close`·훅 둘·`stop:same_failure`)은 후보 계산에 들지 않고, 같은 꼴로 남은 것은 자율 멈춤 규칙 `stop:human`·`stop:busy` 둘입니다(막을 때만 기록하고 찾음 셈이 없음).
 - **증거를 만드는 부품**(`verify`, `rehearsal`, `PARTS` 의 `evidence`): 막지 않아도 돌 때마다 마일스톤의 증거(검증 결과, 리허설 통과 수)를 남기므로, 한 번도 돌지 않았을 때만 후보입니다.
 - **자율 멈춤 규칙**(`stop:*`, `PARTS` 의 `auto`): 그 마일스톤 동안 자율 모드가 꺼져 있었으면 일할 기회가 없었으므로 표에 "잴 수 없음"으로 보이고 후보가 되지 않습니다. 켜져 있었는지는 사건 기록으로 판단합니다(`usage.mjs:buckets`): `autonomy.mode` 를 바꾼 `policy_change` 를 차례로 따라가고(처음 값은 첫 바꿈의 `from`, 바꾼 적이 없으면 지금 config 값), 그 마일스톤에 `auto_start` 가 있으면 켜진 것으로 봅니다. `autonomy_stop` 은 판단에 쓰지 않습니다. 자율 모드가 꺼져 있어도 `next` 를 부르면 `human` 같은 까닭이 남기 때문입니다(7절).
-- **빼지 않는 부품**: 보험 부품(기본 `guard-tests`, `stop-check`, `gate:close`)과 순서 검사 `gate:order`(`fixed`, 끌 것이 없음), 그 세 마일스톤 동안 꺼 보았던 부품은 후보로 보지 않습니다.
+- **빼지 않는 부품**: 보험 부품(기본 `guard-tests`, `stop-check`, `gate:close`, 같은 실패 반복을 끊는 차단기 `stop:same_failure`. 옛 config 의 `insurance` 에 이것이 없으면 설치가 한 줄 알림)과 순서 검사 `gate:order`(`fixed`, 끌 것이 없음), 그 세 마일스톤 동안 꺼 보았던 부품은 후보로 보지 않습니다.
 
 사람이 끈 부품은 그 마일스톤을 닫을 때 다시 켜집니다. 예전 기록에 남은 `commit_gate` 사건이나 config 의 `disabled` 에 적힌 `commit` 은 모르는 이름이라 그냥 무시합니다.
 
@@ -204,7 +204,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | 파일 | 줄 | 하는 일 | 그것을 쓰는 명령 |
 |---|---|---|---|
 | `advance.mjs` | 98 | 관문을 물어 단계를 넘기고, 마일스톤을 닫을 때 기록·정리·알림을 합니다 | `check`, `advance` |
-| `ask.mjs` | 50 | 사람에게 묻는 질문 하나를 기록하고 답을 남깁니다 | `ask`, `answer` |
+| `ask.mjs` | 51 | 사람에게 묻는 질문 하나를 기록하고 답을 남깁니다 | `ask`, `answer` |
 | `autonomy.mjs` | 109 | 자율 모드의 멈춤 규칙과 폭주 알림입니다 | `next` |
 | `check.mjs` | 78 | 기능 줄의 확인 기록을 읽고 기능 줄이 어디까지 왔는지 판정하며, 마지막 리뷰 기록의 must 처리(`reviewProblems`)와 미룬 것 글(`deferredText`)을 냅니다 | `step-done`, `status`, `advance check`, 장면 질문 |
 | `config.mjs` | 49 | `.rail/config.json` 을 읽어 정책·자율 설정·검증기·작업자 모델(`workerModels`)을 주고, 화면에 보일 레일 판(설치 기록 `.rail/installed.json` 의 커밋)을 줍니다 | 거의 모든 명령 |
@@ -213,17 +213,17 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | `gates.mjs` | 92 | 단계 순서 검사, 닫기 관문, step 시작·끝 관문입니다 | `check`, `advance`, `step-start`, `step-done` |
 | `log.mjs` | 22 | 손으로 남기는 사건 한 줄입니다. `worker_*` 를 손으로 쓰면 경고합니다 | `log` (훅도 이것을 부릅니다) |
 | `orca.mjs` | 49 | Orca CLI 부르기를 한 곳에 모읍니다. Windows 의 `orca.cmd` 를 안전하게 부르는 길이 여기 있습니다 | `worker`, `proto`, `next`, `advance close`(알림) |
-| `parts.mjs` | 42 | 부품 목록, 보험, 꺼 둔 부품, 기능 확인이 must 를 찾은 수(`found`)입니다 | `usage`, `policy`, 관문들 |
+| `parts.mjs` | 42 | 부품 목록, 보험, 꺼 둔 부품, 기능 확인·리뷰 기록에 must 가 있었던 수(`found`)입니다 | `usage`, `policy`, 관문들 |
 | `plan.mjs` | 167 | step 표 `docs/plan/Mx.md` 를 읽고, 표 검사·시작 가능한 step·상태 칸 쓰기를 합니다 | `step-start`, `step-done`, `worker`, `status`, `plan approve`, `advance close` |
 | `policy.mjs` | 67 | 사람만 바꾸는 정책(커밋, 자율, `isolation`, 부품 끄고 켜기)입니다 | `policy` |
 | `proto.mjs` | 296 | 시식용 시제품: 변주마다 새 작업 공간에 작업자를 띄우고, 결과를 카드와 비교 페이지로 묶고, 고른 화면을 기준 화면으로 옮깁니다 | `proto`, `status`(결정 단계 안내) |
 | `queue.mjs` | 55 | 뒤 마일스톤 미리 승인과 사람 장면 판정 대기 목록입니다 | `plan approve`, `advance close`, `next`, `status` |
 | `rules.mjs` | 34 | 파일별 규칙(`.claude/rules/*.md` 의 머리말 `paths:`, 하위 폴더 `CLAUDE.md`) 가운데 이번 마일스톤 변경이 닿는 것을 골라 글로 냅니다 | `worker start`(Codex 마지막 리뷰) |
-| `scene.mjs` | 191 | 장면 질문과 답 가르기, 장면 기록, 주인 기기 증거 관문, 리허설 기록, 되돌림입니다 | `ask --scene`, `answer`, `scene`, `rehearsal-record`, `reopen` |
+| `scene.mjs` | 198 | 장면 질문과 답 가르기, 장면 기록, 알고 감수하기(안 됨 뒤 고치지 않기로 한 결정이면 다시 판정), 주인 기기 증거 관문, 리허설 기록, 되돌림입니다 | `ask --scene`, `answer`, `scene`, `rehearsal-record`, `reopen` |
 | `session.mjs` | 66 | 훅 입력 읽기, 리더 세션 번호 적기, 컨텍스트 사용률 읽기입니다 | `status --hook`, `precompact`, `leader` |
 | `stale.mjs` | 51 | 낡은 시험 판정 파일을 읽고 시험 고치기를 허락할지 정합니다 | `worker start`, `ask --scene`, `advance close` |
 | `state.mjs` | 176 | 상태 파일, 파일 잠금, 사건 기록, 작업 중 표시입니다 | 모든 명령, `install.mjs`(진행 중 검사) |
-| `status.mjs` | 272 | 위치와 "다음 할 일" 문장을 만듭니다. 절차의 원본이 이 파일입니다 | `status`, `precompact`, `next` |
+| `status.mjs` | 273 | 위치와 "다음 할 일" 문장을 만듭니다. 절차의 원본이 이 파일입니다 | `status`, `precompact`, `next` |
 | `steps.mjs` | 59 | step 시작과 끝입니다 | `step-start`, `step-done` |
 | `usage.mjs` | 104 | 부품 쓰임 세기, 빼기 후보, 레일 크기 기록입니다 | `usage`, 모든 명령(크기 기록), `advance close` |
 | `verify.mjs` | 58 | 바깥 정답 검증기를 돌리고, 장면 질문 앞에서 그 기록을 봅니다 | `verify`, 장면 관문 |
@@ -259,7 +259,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | `gates.plan_marks[Mx]` | 마일스톤을 시작할 때 기획서 "결정과 시험"에 있던 번호(계획 밖 결정 수의 기준) |
 | `gates.unplanned[Mx]` | 닫을 때 센 계획 밖 결정 수 |
 | `gates.rehearsed[Mx]` | 리허설 `{ total, pass, failed[], at }` |
-| `gates.scene_checked[Mx]` | 사람 장면 판정 `{ result, note, at, … }`. 판정 대기에서 받은 것이면 `late: true`. 주인 기기 증거가 필요한 "안 됨"이면 `device`(그때 "본 것:" 든 고침 줄 수) |
+| `gates.scene_checked[Mx]` | 사람 장면 판정 `{ result, note, at, … }`. 판정 대기에서 받은 것이면 `late: true`. 주인 기기 증거가 필요한 "안 됨"이면 `device`(그때 "본 것:" 든 고침 줄 수). 안 됨 뒤 고치지 않기로 하고 다시 받은 판정이면 `accepted: { fail, decide }`(첫 안 됨의 본 것, 결정 답) |
 | `gates.scene_pending[Mx]` | 판정 없이 닫고 기다리는 마일스톤 `{ at, rehearsal, stale }` |
 | `gates.plan_approved[Mx]` | 미리 승인 `{ at, said }` |
 | `closed` | 닫은 마일스톤 목록 |
@@ -398,7 +398,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | 5 | `off` | 16 | 자율 모드 꺼짐, 또는 켜졌지만 커밋 정책이 `auto-local` 아님 |
 | — | (할 일 있음) | 0 | 멈출 까닭 없음 |
 
-`human`, `busy`, `same_failure` 셋은 부품(`stop:<까닭>`)이라 사람이 끌 수 있고, 꺼져 있으면 멈추지 않고 `part_disabled` 를 남깁니다. 자율 모드가 꺼져 있던 마일스톤에서는 이 셋을 "잴 수 없음"으로 보고 빼기 후보에 올리지 않습니다(3절 "부품과 덜어내기"). 멈춤 까닭이 바뀔 때만 `autonomy_stop` 을 남기므로 30분마다 불러도 기록이 쌓이지 않습니다.
+`human`, `busy`, `same_failure` 셋은 부품(`stop:<까닭>`)이라 사람이 끌 수 있고(`same_failure` 는 기본 보험이라 보험에서 빼야 끔), 꺼져 있으면 멈추지 않고 `part_disabled` 를 남깁니다. 자율 모드가 꺼져 있던 마일스톤에서는 이 셋을 "잴 수 없음"으로 보고 빼기 후보에 올리지 않습니다(3절 "부품과 덜어내기"). 멈춤 까닭이 바뀔 때만 `autonomy_stop` 을 남기므로 30분마다 불러도 기록이 쌓이지 않습니다.
 
 예전 판의 **예산 규칙**(비용 명령, 진척 뒤·마일스톤·하루 상한)은 어느 레포에서도 한 번도 멈춘 적이 없어 뺐습니다(2026-11-29, 종료 코드 12 도 없음).
 
@@ -443,19 +443,19 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 ## 10. 크기
 
-이 저장소에서 `wc -l` 로 센 줄 수입니다(2026-11-30, 옛 역할 시험·구현·리뷰를 뺀 뒤).
+이 저장소에서 `wc -l` 로 센 줄 수입니다(2026-11-30, 알고 감수하고 닫기와 리뷰 must 셈을 더한 뒤).
 
 | 묶음 | 파일 | 줄 |
 |---|---|---|
-| 레일 실행 코드: 입구와 모듈 | `scripts/rail.mjs`, `scripts/lib/*.mjs` 26개 | 2,895 (입구 69, 모듈 2,826) |
+| 레일 실행 코드: 입구와 모듈 | `scripts/rail.mjs`, `scripts/lib/*.mjs` 26개 | 2,904 (입구 69, 모듈 2,835) |
 | 레일 실행 코드: 훅 | `hooks/*.mjs` 4개 | 491 |
-| 레일 실행 코드 합 | | **3,386** (앞 판 3,474 에서 −88: 옛 역할 시험·구현·리뷰와 그것만 쓰던 시험 기준선(`baseline.mjs` 전체, `steps.mjs` 기준선 찍기·경고, 훅의 기준선 잠금, `plan.mjs` 역할 판정 셋과 `inScope`)을 뺌. 그 앞 판(3,442 → 3,474, 주인 기기 증거 관문 등)의 기록은 git 에) |
-| 설치 도구 | `scripts/install.mjs` | 150 (줄 수 그대로: 예산 알림 줄을 옛 역할 알림과 한 줄로 묶음) |
-| 스킬 | `skills/*/*.md` 5개 | 145 (−2: `rail-milestone/workers.md` 의 예전 방식 시험 줄을 빼고 리뷰 줄을 마지막 리뷰 줄에 합침) |
+| 레일 실행 코드 합 | | **3,395** (앞 판 3,386 에서 +9: 알고 감수하기 `scene.mjs:accepted` 와 그 질문 줄·다시 적기 예외(+7), `ask --scene` 의 다시 묻기 거절(+1), `status` 안내(+1). 리뷰 must 의 `found` 는 기능 확인의 셈을 같이 써서 0. 그 앞 판들(3,474 → 3,386, 옛 역할 빼기 등)의 기록은 git 에) |
+| 설치 도구 | `scripts/install.mjs` | 151 (+1: 옛 config 의 보험 목록에 `stop:same_failure` 가 없으면 알리는 줄을 같은 알림 묶음에 넣음) |
+| 스킬 | `skills/*/*.md` 5개 | 145 (줄 수 그대로: 앞 결정·깨진 가정·한도와 대 보기를 추천 전으로 옮기고 "다음번에도 혼자 같은 결과" 물음을 더함, 작업자 명세는 방법 대신 깨지면 안 되는 사용자 행동을 완료 기준으로 — 있는 문장 안에서) |
 | 시작 틀 | `templates/` 9개(`docs/RAIL.md`, `CLAUDE.md` 14줄 포함) | 244 (줄 수 그대로: `docs/RAIL.md` 에서 기준선 파일 말을 뺌) |
-| 시험 | `tests/*.mjs` 30개(시험 파일 29개와 도우미) | 5,339 |
+| 시험 | `tests/*.mjs` 31개(시험 파일 30개와 도우미) | 5,447 |
 
-시험 수는 맥에서 330개이고, `npm test` 를 돌리면 329개 통과, 1개 건너뜀(Windows 에서만 도는 시험), 실패 0개입니다(직접 돌려 확인). Windows 에서만 도는 시험 잠금 경로 묶음(Git Bash 꼴, 8.3 짧은 이름, 대소문자) 6개는 맥에서는 묶음째 건너뛰어 수에 들지 않습니다. 제품 레포에 깔린 레일의 크기는 `usage.mjs:railSize` 가 `.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `docs/RAIL.md` 의 줄바꿈 수로 세어 `rail_size` 사건에 남깁니다.
+시험 수는 맥에서 336개이고, `npm test` 를 돌리면 335개 통과, 1개 건너뜀(Windows 에서만 도는 시험), 실패 0개입니다(직접 돌려 확인). Windows 에서만 도는 시험 잠금 경로 묶음(Git Bash 꼴, 8.3 짧은 이름, 대소문자) 6개는 맥에서는 묶음째 건너뛰어 수에 들지 않습니다. 제품 레포에 깔린 레일의 크기는 `usage.mjs:railSize` 가 `.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `docs/RAIL.md` 의 줄바꿈 수로 세어 `rail_size` 사건에 남깁니다.
 
 ## 11. 코드가 보지 않는 것
 

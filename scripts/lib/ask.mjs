@@ -1,7 +1,7 @@
 // 사람에게 묻고 답을 받는 명령: ask, answer.
 import { fail, now, out } from './core.mjs'
 import { readPlan } from './plan.mjs'
-import { answerScene, sceneProblems, sceneQuestion } from './scene.mjs'
+import { accepted, answerScene, sceneProblems, sceneQuestion } from './scene.mjs'
 import { staleList } from './stale.mjs'
 import { appendLog, loadState, saveState } from './state.mjs'
 
@@ -15,6 +15,7 @@ export function cmdAsk({ pos, flags }) {
     if (st.stage !== 'check') fail(`장면 질문은 "check" 단계에서만 묻습니다. 지금은 "${st.stage}" 단계입니다.`)
     const p = sceneProblems(st, true)
     if (p.length) fail(`[관문] ${st.milestone} 의 장면 질문을 아직 할 수 없습니다. 빠진 것:\n${p.map((x) => `  - ${x}`).join('\n')}`)
+    if (st.gates.scene_checked[st.milestone] && !accepted(st)) fail(`${st.milestone} 의 판정이 이미 적혀 있습니다. 다시 묻는 것은 안 됨 뒤 주인이 고치지 않기로 한 결정 답(--kind decide)이 있을 때뿐입니다. 고치면 reopen.`)
   }
   const q = scene ? sceneQuestion(st) : pos[0]
   if (!q) fail('사용법: ask "<질문>" [--kind interview|approve|decide] [--replace [--why "<까닭>"]] | ask --scene [--replace]', 2)

@@ -26,7 +26,13 @@ export function sceneQuestion(st) {
   const head = rh ? `리허설 결과(스크린샷 ${rh.total}장, 통과 ${rh.pass}/${rh.total})를 보시고` : '장면 점검표대로 직접 해 보시고'
   const sl = staleList(st)
   const tail = sl.length ? `\n이번 마일스톤에서 에이전트 판정으로 고친 시험 ${sl.length}건입니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}` : ''
-  return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone)}`
+  const acc = accepted(st)
+  return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone)}${acc ? `\n고치지 않기로 한 것: ${acc.q.split(/[?？]/)[0].slice(0, 80)} → 답 "${acc.text}"` : ''}`
+}
+// 알고 감수하기: 지금 판정이 "안 됨"이고 그 뒤 주인의 결정 답(kind decide)이 있고 사이에 step-start 가 없으면 그 답. 장면 판정을 한 번 더 받는다.
+export function accepted(st, ev = readEvents().filter((e) => e.milestone === st.milestone)) {
+  const after = st.gates.scene_checked?.[st.milestone]?.result === 'fail' ? ev.slice(ev.findLastIndex((e) => e.event === 'scene_check' && !e.milestone_judged) + 1) : []
+  return after.some((e) => e.event === 'step_start') ? null : (after.findLast((e) => e.event === 'human_answer' && e.kind === 'decide') ?? null)
 }
 // 사람 답에서 판정(pass/fail)과 본 것을 가른다. "본 것:" 뒤가 있으면 그것, 없으면 판정 낱말 뒤의 말.
 export function parseSceneAnswer(text) {
@@ -92,7 +98,8 @@ export function recordScene(st, id, result, note, stale = 0) {
     return out(`[장면 확인] ${id} ${result} (판정 대기에서)${result === 'fail' ? '. 자율 모드는 멈춥니다. 사람과 고칠 것을 정해 지금 표에 고칠 줄을 더하세요.' : ''}`)
   }
   if (st.stage !== 'check' || id !== st.milestone) fail(`장면 확인은 "check" 단계의 현재 마일스톤(${st.milestone})에서만 기록합니다.`)
-  if (st.gates.scene_checked[id]) fail(`${id} 의 판정이 이미 적혀 있습니다 (${st.gates.scene_checked[id].result}). 판정은 한 번만 적습니다. 사람이 판정을 바꿨으면 reopen 뒤 다시 확인합니다.`)
+  const acc = accepted(st)
+  if (st.gates.scene_checked[id] && !acc) fail(`${id} 의 판정이 이미 적혀 있습니다 (${st.gates.scene_checked[id].result}). 판정은 질문 하나에 한 줄입니다. 사람이 판정을 바꿨으면 reopen 뒤 다시 확인합니다. 안 됨을 고치지 않기로 했으면 그 결정을 ask "D-xx: …" --kind decide 로 묻고 답을 남긴 뒤 ask --scene 으로 다시 묻습니다.`)
   const problems = sceneProblems(st, true)
   if (problems.length) {
     appendLog('gate_blocked', st, { target: 'scene', problems, back: st.stage })
@@ -100,7 +107,7 @@ export function recordScene(st, id, result, note, stale = 0) {
   }
   appendLog('gate_passed', st, { target: 'scene' })
   const rh = st.gates.rehearsed?.[id]
-  st.gates.scene_checked[id] = { result, note, at: now(), ...(rh ? { rehearsal: { pass: rh.pass, total: rh.total } } : {}), ...(stale ? { stale } : {}), ...deviceNeed(st, id, result, note, rh) }
+  st.gates.scene_checked[id] = { result, note, at: now(), ...(rh ? { rehearsal: { pass: rh.pass, total: rh.total } } : {}), ...(stale ? { stale } : {}), ...deviceNeed(st, id, result, note, rh), ...(acc ? { accepted: { fail: st.gates.scene_checked[id].note, decide: acc.text } } : {}) }
   saveState(st)
   appendLog('scene_check', st, st.gates.scene_checked[id])
   if (stale && result === 'pass') appendLog('stale_approved', st, { n: stale, lines: staleList(st).map(({ file, line, step }) => ({ file, line, step })) })

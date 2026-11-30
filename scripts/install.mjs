@@ -142,7 +142,8 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
     process.stdout.write(`[레일 설치] ${r.target} — 레일 ${r.commit ?? '(커밋 모름)'}${r.dirty ? ' (커밋 안 된 변경 있음)' : ''}\n${r.changed.length ? r.changed.map((c) => `  ${c}`).join('\n') : '  바뀐 파일 없음'}\n`)
     if (process.platform === 'win32' && !hasGitBash()) process.stdout.write(GIT_BASH_WARNING)
     if (r.changed.length) process.stdout.write(`${COMMIT_HINT}\n`)
-    for (const [re, what] of [[/"budget"\s*:/, '예산 규칙(autonomy.budget)은 빠졌습니다. 그 칸은'], [/"(?:codexRoles|workerModels)"\s*:\s*[[{][^\]}]*"(?:test|impl|review)"/, '옛 역할(test·impl·review)은 빠졌습니다. codexRoles·workerModels 의 그 이름은']]) if (re.test(fs.readFileSync(path.join(r.target, '.rail/config.json'), 'utf8'))) process.stdout.write(`[알림] 이 판에서 ${what} 읽지 않으니 지워도 됩니다.\n`)
+    const gone = (what) => `${what} 읽지 않으니 지워도 됩니다`
+    for (const [re, what] of [[/"budget"\s*:/, gone('예산 규칙(autonomy.budget)은 빠졌습니다. 그 칸은')], [/"(?:codexRoles|workerModels)"\s*:\s*[[{][^\]}]*"(?:test|impl|review)"/, gone('옛 역할(test·impl·review)은 빠졌습니다. codexRoles·workerModels 의 그 이름은')], [/"insurance"\s*:\s*\[(?![^\]]*stop:same_failure)/, '보험 기본값에 stop:same_failure(같은 실패 반복 차단기)가 더해졌습니다. config 의 insurance 에도 더하면 빼기 후보에 오르지 않습니다']]) if (re.test(fs.readFileSync(path.join(r.target, '.rail/config.json'), 'utf8'))) process.stdout.write(`[알림] 이 판에서 ${what}.\n`)
   } catch (e) {
     process.stderr.write(`[레일 설치 실패] ${e.message}\n`)
     process.exit(1)

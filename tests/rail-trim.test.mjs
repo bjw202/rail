@@ -107,12 +107,15 @@ describe('③ 빼기 후보 계산', () => {
     assert.match(run(root, ['usage']).out, /"잴 수 없음" 은 그 마일스톤에 자율 모드가 꺼져 있어/)
   })
 
-  test('자율 모드가 켜져 있었으면 멈춤 규칙도 잰다: 막은 규칙은 남고 안 막은 규칙은 후보', () => {
-    const root = usageRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } }, (m, n) => [ev(n(), 'autonomy_stop', m, { code: 'human' })])
-    const u = usage(root)
+  test('자율 모드가 켜져 있었으면 멈춤 규칙도 잰다: 막은 규칙은 남고 안 막은 규칙은 후보. 같은 실패 차단기(stop:same_failure)는 기본 보험이라 막음 0 이어도 후보가 아니다', () => {
+    const extra = (m, n) => [ev(n(), 'autonomy_stop', m, { code: 'human' })]
+    const u = usage(usageRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } }, extra))
     assert.deepEqual(u.milestones.map((m) => m.autonomy), [true, true, true])
     assert.ok(!u.candidates.list.includes('stop:human'))
-    for (const id of ['stop:busy', 'stop:same_failure']) assert.ok(u.candidates.list.includes(id), id)
+    assert.ok(u.candidates.list.includes('stop:busy'))
+    assert.ok(!u.candidates.list.includes('stop:same_failure') && u.parts.find((p) => p.id === 'stop:same_failure').insurance)
+    assert.ok(usage(usageRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'on' }, insurance: [] }, extra)).candidates.list.includes('stop:same_failure'), '보험에서 빼면 후보가 될 수 있다')
+    assert.ok(TEMPLATE.insurance.includes('stop:same_failure'), '시작 틀 config 의 보험에도 있다')
   })
 
   test('켜짐은 autonomy.mode 의 policy_change 로 따라가고, auto_start 가 있으면 켜진 것으로 본다', () => {

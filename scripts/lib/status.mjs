@@ -7,7 +7,7 @@ import { disabledParts, partOff } from './parts.mjs'
 import { activeRows, isActive, isDone, isFeatureRole, isFixRole, planProblems, planViolations, readPlan, startable, stepList } from './plan.mjs'
 import { protoCard, protoNext } from './proto.mjs'
 import { brokenScenes, pendingClose, pendingScenes, pendingText } from './queue.mjs'
-import { SELF_FIX_MAX, deviceProblems, sceneProblems, sceneQuestion, selfFix } from './scene.mjs'
+import { SELF_FIX_MAX, accepted, deviceProblems, sceneProblems, sceneQuestion, selfFix } from './scene.mjs'
 import { hookInput, noteLeader } from './session.mjs'
 import { staleList, staleText } from './stale.mjs'
 import { loadState, readEvents, softLog } from './state.mjs'
@@ -167,7 +167,7 @@ export function describe(st) {
     // 판이 바뀌기 전에 연 장면 질문은 지금 판의 문구(답의 꼴과 예시가 든)로 바꿔 묻는다.
     else if (!sc && ask && ['scene', 'approve'].includes(ask.kind) && !ask.follow_up && ask.q !== sceneQuestion(st))
       next = `질문을 바꿔 묻기 — 열린 장면 질문이 지금 판(${railVersion() ?? '설치 기록 없음'})의 문구가 아닙니다. ask --scene --replace 로 바꿔 묻고 턴을 끝내기`
-    else if (!sc && ask?.kind === 'scene') next = '사람의 장면 답 기다리기 — 답이 오면 answer "<답 그대로>" (판정과 본 것은 스크립트가 가릅니다. [다시 묻기] 가 나오면 그 질문만 그대로 한 번 더 묻고 턴을 끝내기)'
+    else if (ask?.kind === 'scene') next = '사람의 장면 답 기다리기 — 답이 오면 answer "<답 그대로>" (판정과 본 것은 스크립트가 가릅니다. [다시 묻기] 가 나오면 그 질문만 그대로 한 번 더 묻고 턴을 끝내기)'
     else if (!sc && rh && selfFix(st).ok)
       next = `스스로 고치기 (${selfFix(st).n + 1}/${SELF_FIX_MAX}) — 리허설 실패 ${rh.failed.map((f) => f.id).join(', ')} 는 기계로 가릴 수 있는 항목이라 사람에게 묻기 전에 고칩니다: reopen --self-fix, 그다음 고칠 줄을 더하고 다시 리허설`
     else if (!sc && rh && pendingClose(st, rm).ok)
@@ -175,7 +175,8 @@ export function describe(st) {
     else if (!sc && rh)
       next = `리허설 결과(스크린샷 ${rh.total}장, 통과 ${rh.pass}/${rh.total}${rh.failed.length ? `, 실패 ${rh.failed.map((f) => f.id).join(', ')} 먼저` : ''})를 사람에게 보여 주고 장면 질문하기 (ask --scene). 실패 항목과 스크린샷을 먼저, 통과 항목은 본 숫자와 경로를 한 줄씩. 출력된 질문을 그대로 보이고 턴을 끝내기`
     else if (!sc) next = '장면 점검표 띄우고 사람이 직접 해 보게 하기'
-    else if (sc.result !== 'pass') next = '장면 확인이 실패로 기록됐습니다. 고칠 step 을 더하고 다시 확인합니다 (reopen). 새 줄의 상태 칸은 비우고, 새로 정할 것이 생기면 기획서 결정과 시험에 줄을 더하고 계획 밖 결정으로 센다'
+    else if (sc.result !== 'pass')
+      next = `장면 확인이 실패로 기록됐습니다. ${accepted(st) ? `주인 결정 답 "${accepted(st).text}" — 고치지 않기로 했으면 기획서 결정 줄을 적고 같은 리허설로 장면 질문을 다시 한다(ask --scene, 질문에 고치지 않기로 한 것이 실림). 고치기로 했으면` : '고칠지 정하지 않았으면 고칠 안과 "그대로 두기"를 ask "D-xx: …" --kind decide 로 묻는다. 고치기로 했으면'} 고칠 step 을 더하고 다시 확인합니다 (reopen). 새 줄의 상태 칸은 비우고, 새로 정할 것이 생기면 기획서 결정과 시험에 줄을 더하고 계획 밖 결정으로 센다`
     else (next = `${m} 를 닫습니다 — ${beforeClose(rm, m, st)}advance close. 출력의 [덜어내기]·[알림 실패] 줄을 사람에게 그대로 전하고, 바뀐 문서는 커밋 정책대로 커밋`), (skill = 'rail')
   } else {
     pos = '모든 마일스톤 완료'

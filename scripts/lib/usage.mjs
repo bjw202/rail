@@ -41,13 +41,13 @@ export function usage(st = loadState(), ev = readEvents()) {
       bs.map((b) => [b.id, { ran: p.ran ? b.events.filter(p.ran).length : null, blocked: b.events.filter(p.blocked).length, ...(p.found ? { found: p.found(b.id) } : {}), off: b.events.filter((e) => e.event === 'part_disabled' && e.part === p.id).length, ...(p.auto && !b.auto ? { unmeasured: true } : {}) }])
     )
   }))
-  // 빼기 후보: 최근 닫힌 마일스톤 3개 모두에서 일하지 않은 부품. 막는 부품은 한 번도 막지 않고 찾은 것(found)도 없을 때, 증거를 만드는 부품(evidence)은 한 번도 돌지 않았을 때.
+  // 빼기 후보: 최근 닫힌 마일스톤 3개 모두에서 일하지 않은 부품. 막는 부품은 한 번도 막지 않고 찾은 것(found: 기록에 must)도 없을 때, 증거를 만드는 부품(evidence)은 한 번도 돌지 않았을 때.
   // 보험, 순서 검사(fixed), 자율 모드가 꺼져 있어 잴 수 없던 멈춤 규칙, 그동안 꺼 보았던 부품(0 이 증거가 아님)은 뺀다.
   const win = bs.filter((b) => b.closed).slice(-3)
   const touched = (id) => win.some((b) => b.events.some((e) => e.part === id && ['part_disabled', 'policy_change', 'part_enabled'].includes(e.event)))
   const idle = (p, x) => !x.unmeasured && (p.evidence ? x.ran === 0 : x.blocked === 0 && !x.found)
   const list = win.length < 3 ? [] : PARTS.filter((p, i) => !parts[i].insurance && !p.fixed && !touched(p.id) && win.every((b) => idle(p, parts[i].by[b.id]))).map((p) => p.id)
-  const why = win.length < 3 ? `닫힌 마일스톤이 ${win.length}개라 아직 뽑지 않습니다. 3개부터 뽑습니다` : `최근 닫힌 ${win.map((b) => b.id).join('·')} 에서 막는 부품은 한 번도 안 막았고(기능 확인은 must 도 못 찾았고), 검증기·리허설은 한 번도 안 돈 것. 보험·순서 검사·잴 수 없는 멈춤 규칙은 보지 않음`
+  const why = win.length < 3 ? `닫힌 마일스톤이 ${win.length}개라 아직 뽑지 않습니다. 3개부터 뽑습니다` : `최근 닫힌 ${win.map((b) => b.id).join('·')} 에서 막는 부품은 한 번도 안 막았고(기능 확인·리뷰 must 는 기록에 must 도 없었고), 검증기·리허설은 한 번도 안 돈 것. 보험·순서 검사·잴 수 없는 멈춤 규칙은 보지 않음`
   return { milestones: bs.map((b) => ({ id: b.id, closed: b.closed, autonomy: b.auto })), parts, candidates: { list, window: win.map((b) => b.id), why }, disabled: off, insurance: ins }
 }
 export const candidateLine = (c) => `빼기 후보: ${c.list.length ? c.list.join(', ') : '없음'} (${c.why})`
@@ -64,7 +64,7 @@ export function cmdUsage({ flags }) {
     })
     lines.push(`${p.id.padEnd(18)} ${cells.join(' ')} ${p.name}${p.insurance ? ' [보험]' : ''}${p.disabled ? ' [지금 꺼짐]' : ''}`)
   }
-  lines.push('칸은 "돈 횟수/막은 횟수"입니다. "?" 는 막을 때만 기록하는 부품이라 돈 횟수를 모른다는 뜻, "찾음n" 은 확인 기록 n개에 must 가 있었다는 뜻(막지 않고 일함), "꺼짐n" 은 꺼 두어 n번 건너뛰었다는 뜻입니다.')
+  lines.push('칸은 "돈 횟수/막은 횟수"입니다. "?" 는 막을 때만 기록하는 부품이라 돈 횟수를 모른다는 뜻, "찾음n" 은 확인·리뷰 기록 n개에 must 가 있었다는 뜻(막지 않고 일함), "꺼짐n" 은 꺼 두어 n번 건너뛰었다는 뜻입니다.')
   lines.push('"잴 수 없음" 은 그 마일스톤에 자율 모드가 꺼져 있어 멈춤 규칙이 일할 기회가 없었다는 뜻이라 빼기 후보로 보지 않습니다. 검증기와 리허설은 막기보다 증거를 만드는 부품이라, 돌았으면 후보가 아닙니다.')
   lines.push(candidateLine(u.candidates))
   if (u.disabled.length) lines.push(`꺼 둔 부품: ${u.disabled.join(', ')}`)

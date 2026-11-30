@@ -174,6 +174,15 @@ describe('설치', () => {
     assert.doesNotMatch(install(now).out, /옛 역할/)
     assert.doesNotMatch(install(repo()).out, /옛 역할/)
   })
+  test('보험 목록(insurance)에 stop:same_failure 가 없는 옛 config 에는 더하라고 한 줄 알리고, 있거나 칸이 없으면 알리지 않는다', () => {
+    const old = repo()
+    put(old, '.rail/config.json', JSON.stringify({ insurance: ['guard-tests', 'stop-check', 'gate:close'] }))
+    assert.match(install(old).out, /\[알림\] 이 판에서 보험 기본값에 stop:same_failure\(같은 실패 반복 차단기\)가 더해졌습니다/)
+    const now = repo()
+    put(now, '.rail/config.json', JSON.stringify({ insurance: ['guard-tests', 'stop:same_failure'] }))
+    assert.doesNotMatch(install(now).out, /stop:same_failure/)
+    assert.doesNotMatch(install(repo()).out, /stop:same_failure/)
+  })
   test('이미 CLAUDE.md 가 있는 레포는 처음 설치 때도 건드리지 않는다', () => {
     const root = repo()
     put(root, 'CLAUDE.md', '# 원래 있던 메모\r\n- 규칙 하나\r\n')

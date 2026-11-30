@@ -193,7 +193,7 @@ cd C:\projects\my-app; rail-install
 |---|---|
 | `/rail` | 거의 모든 순간. "다음 뭐 해?", "어디까지 했지?"도 됩니다 |
 | `node .rail/bin/rail.mjs status` | 터미널에서 위치 세 줄만 보고 싶을 때 |
-| `node .rail/bin/rail.mjs usage [--json]` | 부품마다 마일스톤별로 몇 번 일하고 막았는지와 빼기 후보를 볼 때. 최근 닫힌 마일스톤 셋 동안 한 번도 막지 않은 부품이 후보이고, 검증기·리허설은 막지 않았어도 돌았으면 후보가 아닙니다. 자율 모드가 꺼져 있던 마일스톤의 멈춤 규칙은 "잴 수 없음"으로 보이고 후보가 되지 않습니다 |
+| `node .rail/bin/rail.mjs usage [--json]` | 부품마다 마일스톤별로 몇 번 일하고 막았는지와 빼기 후보를 볼 때. 최근 닫힌 마일스톤 셋 동안 한 번도 막지 않은 부품이 후보이고(기능 확인·리뷰 must 는 그 기록에 must 가 있었으면 일한 것), 검증기·리허설은 막지 않았어도 돌았으면 후보가 아닙니다. 자율 모드가 꺼져 있던 마일스톤의 멈춤 규칙은 "잴 수 없음"으로 보이고 후보가 되지 않습니다 |
 | `rail-install` (제품 레포 폴더에서), 또는 `node <원본>/scripts/install.mjs <레포>` | 설치와 업데이트. 일이 진행 중인데도 밀어붙일 때만 `--force` |
 
 정책 바꾸기(`policy set …`, `plan approve …`)는 사람이 리더 세션에 말하면 리더가 사람 말을 `--said` 에 그대로 넣어 부릅니다. 사람이 직접 칠 일은 거의 없습니다. 코드가 `--said` 를 꼭 요구하는 것은 `isolation` 바꾸기, 부품 끄기, `plan approve` 이고, 커밋 정책과 자율 모드는 리더가 스킬 규칙으로 지킵니다.
@@ -239,7 +239,7 @@ cd C:\projects\my-app; rail-install
 | `workerModels` | 작업자 역할별 Claude 모델. 예 `{"default": "opus", "check": "sonnet"}`. 역할 → `default` → `opus` 순으로 찾습니다. Codex 작업자에는 쓰지 않습니다 | 없음(모두 `opus`) |
 | `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 "네·맞음" 같은 답, 또는 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답이 허락입니다. 사람 허락은 질문에 적은 시험 파일만 엽니다(파일 경로가 없는 질문은 허락이 아닙니다) | `human` |
 | `notify.bot` | 마일스톤 닫힘·폭주 알림을 보낼 Orca 봇 이름 | 없음(안 보냄) |
-| `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close"]` |
+| `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close", "stop:same_failure"]` |
 | `disabled` | 한 마일스톤 동안 꺼 둔 부품. 닫으면 다시 켜집니다 | `[]` |
 | `proto.maxMinutes`, `proto.maxUSD` | 시제품 지시서에 실리는 시간·비용 안내 | 15분, $3 |
 | `autonomy.mode` | 자율 모드 `on`/`off`. 사람만 바꿈 | `off` |
