@@ -4,7 +4,7 @@ import path from 'node:path'
 import { ROOT, WIN, fail, gitIn, lastLines, out, read, unquote } from './core.mjs'
 import { isTestPath } from '../../hooks/lib.mjs'
 import { readCheck } from './check.mjs'
-import { autonomyOn, workerModel } from './config.mjs'
+import { autonomyOn, workerModel, workerPermission } from './config.mjs'
 import { isSettled, orca } from './orca.mjs'
 import { isActive, isDone, readPlan } from './plan.mjs'
 import { RULES_MARK, rulesText } from './rules.mjs'
@@ -69,14 +69,14 @@ export function chooseSplit(layout, leader, workerTerms) {
   return { handle: target.handle, direction: target.dir === 'vertical' ? 'horizontal' : 'vertical' }
 }
 // Orca 창에 넣는 작업자 명령. 셸 문법이 다르므로 Windows 는 PowerShell(5.1·7), 그 밖은 sh 계열(bash·zsh)로 쓴다.
-// 작업자는 무인 진행을 위해 권한 확인을 끄고 뜬다(README "안전장치").
+// 작업자는 무인 진행을 위해 권한 확인을 끄고 뜬다(README "안전장치"). 정책이 끄기를 막은 PC 의 Claude 작업자는 auto 모드로 뜬다(config.mjs workerPermission).
 export const shq = (s, win = WIN) => (win ? `'${String(s).replace(/'/g, "''")}'` : `'${String(s).replace(/'/g, `'\\''`)}'`)
 // testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1).
-export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus' } = {}) {
+export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', permission = 'skip' } = {}) {
   const v = testEdit === true ? '1' : Array.isArray(testEdit) && testEdit.length ? shq(testEdit.join(','), win) : null
   const pre = `${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`
   if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false`
-  return `${pre}claude --model ${/^[\w.-]+$/.test(model) ? model : shq(model, win)} --dangerously-skip-permissions --name ${shq(name, win)}`
+  return `${pre}claude --model ${/^[\w.-]+$/.test(model) ? model : shq(model, win)} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
 }
 const EXT = WIN ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : ['']
 export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).some((d) => d && EXT.some((x) => fs.existsSync(path.join(d, bin + x))))
@@ -177,7 +177,8 @@ export function workerStart(steps, flags, usage) {
       fs.appendFileSync(p.spec, `\n\n## 고쳐도 되는 시험 (레일이 붙임, ${why})\n${g.files.map((f) => `- ${f}`).join('\n')}\n${g.by === 'new-test' ? '확인 기록의 must 가 가리킨 ' : '허락에 든 '}이 파일만 고친다(시험 잠금 훅이 다른 시험은 막는다). 다른 시험이 걸리면 코드를 고치거나 worker_done 에 까닭을 적는다.\n`)
     const rules = role === 'final-review' && agent === 'codex' && !read(p.spec).includes(RULES_MARK) ? rulesText(loadState().milestone) : ''
     if (rules) fs.appendFileSync(p.spec, `\n\n## 이 변경에 걸리는 규칙 ${RULES_MARK}\n${rules}\n`)
-    const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role) })
+    const permission = agent === 'codex' ? null : workerPermission()
+    const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission })
     // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
     const made = withLock(() => {
       const st = loadState()
@@ -245,10 +246,10 @@ export function workerStart(steps, flags, usage) {
     }
     withLock(() => {
       const st = loadState()
-      const data = { step: p.step, agent, role, terminal: term, dispatch, name: p.name, spec: path.relative(ROOT, p.spec).split(path.sep).join('/'), via: 'worker start', ...(wt ? { worktree: wt.worktree, branch: wt.branch } : {}), ...(g ? { test_edit: true, allowed_at: g.at, allowed_by: g.by, test_files: g.files, ...(g.by === 'stale' ? { stale_file: g.file, judged_by: g.judge, stale_lines: g.lines } : {}), ...(g.by === 'new-test' ? { new_tests: g.files } : {}) } : {}) }
+      const data = { step: p.step, agent, role, ...(permission ? { permission } : {}), terminal: term, dispatch, name: p.name, spec: path.relative(ROOT, p.spec).split(path.sep).join('/'), via: 'worker start', ...(wt ? { worktree: wt.worktree, branch: wt.branch } : {}), ...(g ? { test_edit: true, allowed_at: g.at, allowed_by: g.by, test_files: g.files, ...(g.by === 'stale' ? { stale_file: g.file, judged_by: g.judge, stale_lines: g.lines } : {}), ...(g.by === 'new-test' ? { new_tests: g.files } : {}) } : {}) }
       appendLog('worker_start', st, data)
     })
-    out(`[작업자] ${p.step} 시작 — ${agent}, ${role}, 창 ${term} (${made.how}), 일 ${dispatch}, 이름 "${p.name}"${made.tab ? `\n[새 탭] 리더 탭을 나누지 못해 새 탭 "${p.name}" 에 띄웠습니다. 주인에게 이 탭 이름을 한 줄로 알린다` : ''}${wt ? ` · worktree ${wt.worktree} (브랜치 ${wt.branch})${wt.untracked.length ? `\n[경고] main 의 커밋 안 된 새 파일은 worktree 에 없습니다: ${wt.untracked.join(', ')}` : ''}` : ''}${g ? ` · ${g.by === 'stale' ? `판정으로 허락한 시험 고치기(${g.file}, 줄 ${g.lines.length}개` : g.by === 'new-test' ? '이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기(' : `사람이 허락한 시험 고치기(${g.at} 답, `}이 파일만: ${g.files.join(', ')})` : ''}`)
+    out(`[작업자] ${p.step} 시작 — ${agent}, ${role},${permission ? ` 권한 ${permission === 'auto' ? 'auto(--permission-mode auto)' : 'skip(권한 확인 끔)'},` : ''} 창 ${term} (${made.how}), 일 ${dispatch}, 이름 "${p.name}"${made.tab ? `\n[새 탭] 리더 탭을 나누지 못해 새 탭 "${p.name}" 에 띄웠습니다. 주인에게 이 탭 이름을 한 줄로 알린다` : ''}${wt ? ` · worktree ${wt.worktree} (브랜치 ${wt.branch})${wt.untracked.length ? `\n[경고] main 의 커밋 안 된 새 파일은 worktree 에 없습니다: ${wt.untracked.join(', ')}` : ''}` : ''}${g ? ` · ${g.by === 'stale' ? `판정으로 허락한 시험 고치기(${g.file}, 줄 ${g.lines.length}개` : g.by === 'new-test' ? '이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기(' : `사람이 허락한 시험 고치기(${g.at} 답, `}이 파일만: ${g.files.join(', ')})` : ''}`)
   }
   if (failed) process.exitCode = 1
 }

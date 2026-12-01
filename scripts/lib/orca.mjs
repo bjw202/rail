@@ -1,9 +1,22 @@
 // Orca CLI 부르기를 한 곳에 모은다. ORCA_CLI_COMMAND 가 있으면 그것을 부른다(시험의 가짜 orca).
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
 import { WIN, lastLines } from './core.mjs'
 
+// Windows 에서 경로·확장자 없는 이름('orca')이 실제로 어느 파일인지 찾는다: PATH 폴더마다 PATHEXT 순서로 처음 잡히는 것(cmd 가 찾는 순서). 없으면 null.
+export function resolveWin(bin, PATH = process.env.PATH ?? '', PATHEXT = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD', exists = fs.existsSync) {
+  if (/[\\/]/.test(bin) || path.win32.extname(bin)) return null
+  for (const d of PATH.split(';')) for (const x of PATHEXT.split(';')) if (d && x && exists(path.win32.join(d, bin + x))) return path.win32.join(d, bin + x)
+  return null
+}
+const found = new Map()
+
 export function orca(args, timeout = 90_000) {
-  const bin = process.env.ORCA_CLI_COMMAND || 'orca'
+  const name = process.env.ORCA_CLI_COMMAND || 'orca'
+  if (WIN && !found.has(name)) found.set(name, resolveWin(name))
+  // 실제 파일이 orca.exe(.com)면 셸 없이 그 파일을 바로 부른다(cmd 용 ^ 가 exe 에는 글자 그대로 넘어간다). .cmd·.bat 이거나 못 찾으면 이름 그대로 cmd 를 거친다.
+  const bin = /\.(exe|com)$/i.test(found.get(name) ?? '') ? found.get(name) : name
   const o = { encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 }
   // .mjs 가짜 orca 는 node 로 부른다(Windows 는 #! 줄을 읽지 않는다).
   const r = /\.m?js$/.test(bin) ? spawnSync(process.execPath, [bin, ...args], o) : WIN && !/\.(exe|com)$/i.test(bin) ? viaCmd(bin, args, o) : spawnSync(bin, args, o)
@@ -16,7 +29,7 @@ export function orca(args, timeout = 90_000) {
   return { ok, json, text: `${r.stdout ?? ''}\n${r.stderr ?? ''}`, error: ok ? null : why }
 }
 
-// Windows 의 Orca 명령은 배치 파일(orca.cmd)이라 셸 없이는 부를 수 없다. cmd 를 거치되 인자는 cmd 가 다시 읽지 못하게 막고
+// Windows 의 Orca 명령이 배치 파일(orca.cmd)이면 셸 없이는 부를 수 없다. cmd 를 거치되 인자는 cmd 가 다시 읽지 못하게 막고
 // (cross-spawn 과 같은 방식: 배치 파일이 %* 로 한 번 더 읽으므로 두 번 막는다), cmd 가 자르는 줄바꿈 든 --body 는 표준 입력(--body-file -)으로 보낸다.
 const META = /([()\][%!^"`<>&|;, *?])/g
 function viaCmd(bin, args, o) {

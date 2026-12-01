@@ -237,6 +237,7 @@ cd C:\projects\my-app; rail-install
 | `worktreeDir` | worktree 를 만들 폴더 | `~/orca/workspaces/<레포 폴더 이름>` |
 | `codexRoles` | Codex 로 띄울 역할 | `["final-review"]` |
 | `workerModels` | 작업자 역할별 Claude 모델. 예 `{"default": "opus", "check": "sonnet"}`. 역할 → `default` → `opus` 순으로 찾습니다. Codex 작업자에는 쓰지 않습니다 | 없음(모두 `opus`) |
+| `workerPermission` | Claude 작업자의 권한 모드. `skip`(`--dangerously-skip-permissions`) 또는 `auto`(`--permission-mode auto`). 칸이 없으면 Claude Code 관리 정책 파일이 권한 끄기를 막았을 때만 `auto`, 아니면 `skip`. Codex 작업자에는 쓰지 않습니다 | 없음(자동으로 고름) |
 | `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 "네·맞음" 같은 답, 또는 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답이 허락입니다. 사람 허락은 질문에 적은 시험 파일만 엽니다(파일 경로가 없는 질문은 허락이 아닙니다) | `human` |
 | `notify.bot` | 마일스톤 닫힘·폭주 알림을 보낼 Orca 봇 이름 | 없음(안 보냄) |
 | `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close", "stop:same_failure"]` |
@@ -308,7 +309,7 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
 
 작업자도 같은 레포 설정을 읽으므로 같은 훅이 걸립니다. 작업자 창에서 이미 있는 시험 파일을 고치려 하면 막힙니다. 훅마다 무엇을 보고 무엇을 남기는지는 [HOW-IT-WORKS 6절](HOW-IT-WORKS.md#6-훅-다섯-개)에 있습니다.
 
-**작업자는 권한 확인을 끄고 뜹니다.** `worker start` 는 Claude 작업자를 `--dangerously-skip-permissions` 로, Codex 작업자를 `--dangerously-bypass-approvals-and-sandbox` 로 띄웁니다. 사람이 자는 동안 작업자가 권한 질문에서 멈추지 않게 하려는 것입니다. 그 대신 작업자는 레포 안에서 묻지 않고 파일을 고치고 명령을 돌립니다. 시험 잠금과 마무리 검사 훅은 권한 확인과 상관없이 걸립니다. 믿을 수 있는 레포에서만 쓰세요.
+**작업자는 권한 확인을 끄고 뜹니다.** `worker start` 는 Claude 작업자를 `--dangerously-skip-permissions` 로, Codex 작업자를 `--dangerously-bypass-approvals-and-sandbox` 로 띄웁니다. 사람이 자는 동안 작업자가 권한 질문에서 멈추지 않게 하려는 것입니다. 그 대신 작업자는 레포 안에서 묻지 않고 파일을 고치고 명령을 돌립니다. 회사 정책이 권한 끄기를 막은 PC 에서는 이 옵션이 듣지 않아 작업자가 권한 창에서 멈춥니다. 그래서 Claude Code 관리 정책 파일(`managed-settings.json` 과 옆의 `managed-settings.d/*.json`. Windows `C:\Program Files\ClaudeCode\`, 맥 `/Library/Application Support/ClaudeCode/`, 리눅스 `/etc/claude-code/`)에 `permissions.disableBypassPermissionsMode` 가 `"disable"` 이면 레일이 Claude 작업자를 `--permission-mode auto`(Claude Code 가 위험한 동작만 걸러 내는 모드)로 띄웁니다. 정책이 레지스트리·MDM·서버로 내려온 PC 는 레일이 알아보지 못하니 config 의 `workerPermission` 에 `"auto"` 를 적으세요. 고른 모드는 `worker start` 출력의 `권한 skip(…)`/`권한 auto(…)` 와 `worker_start` 기록의 `permission` 에 남습니다. Codex 작업자는 늘 같은 옵션으로 뜹니다(회사 정책이 Codex 쪽도 막으면 레일은 아직 돕지 못합니다). 시험 잠금과 마무리 검사 훅은 권한 확인과 상관없이 걸립니다. 믿을 수 있는 레포에서만 쓰세요.
 
 ## 11. 한계와 알려진 문제
 

@@ -334,6 +334,36 @@ describe('worker start / done', () => {
     assert.equal(agentCommand('codex', 'x', false, { win: false, model: 'sonnet' }), 'codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false')
   })
 
+  test('workerPermission 이 auto 면 Claude 작업자를 --permission-mode auto 로 띄우고, 고른 모드를 출력 한 줄과 worker_start 기록에 남긴다. Codex 는 그대로다', () => {
+    const { root, orca } = workerRoot()
+    const cfg = JSON.parse(readFileSync(path.join(root, '.rail/config.json'), 'utf8'))
+    writeFileSync(path.join(root, '.rail/config.json'), JSON.stringify({ ...cfg, workerPermission: 'auto' }))
+    ok(run(root, ['step-start', 'M0-1'], orca.env))
+    const r = run(root, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'check'], orca.env)
+    ok(r)
+    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[0], '--command'), `claude --model opus --permission-mode auto --name ${q('M0-1 짧은 일')}`)
+    assert.match(r.out, /\[작업자\] M0-1 시작 — claude, check, 권한 auto\(--permission-mode auto\), 창 /)
+    assert.equal(events(root).find((e) => e.event === 'worker_start').permission, 'auto')
+    ok(run(root, ['step-start', 'M0-2a'], orca.env))
+    const c = run(root, ['worker', 'start', 'M0-2a', '--agent', 'codex', '--role', 'check'], { ...orca.env, PATH: fakeCodex(root) })
+    ok(c)
+    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[1], '--command'), 'codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false')
+    assert.doesNotMatch(c.out, /권한 /)
+    assert.equal('permission' in events(root).filter((e) => e.event === 'worker_start')[1], false)
+  })
+
+  test('workerPermission 이 skip 이면 지금처럼 --dangerously-skip-permissions 로 띄우고 출력에 skip 을 보인다', () => {
+    const { root, orca } = workerRoot()
+    const cfg = JSON.parse(readFileSync(path.join(root, '.rail/config.json'), 'utf8'))
+    writeFileSync(path.join(root, '.rail/config.json'), JSON.stringify({ ...cfg, workerPermission: 'skip' }))
+    ok(run(root, ['step-start', 'M0-1'], orca.env))
+    const r = run(root, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'check'], orca.env)
+    ok(r)
+    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[0], '--command'), `claude --model opus --dangerously-skip-permissions --name ${q('M0-1 짧은 일')}`)
+    assert.match(r.out, /claude, check, 권한 skip\(권한 확인 끔\), 창 /)
+    assert.equal(events(root).find((e) => e.event === 'worker_start').permission, 'skip')
+  })
+
   test('codex 가 PATH 에 없으면 Claude 작업자로 대신 띄우고 경고와 codex_missing 을 남긴다', () => {
     const { root, orca } = workerRoot()
     const bin = path.join(root, 'bin-no-codex')
