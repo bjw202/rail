@@ -106,10 +106,12 @@ export function startProblems(id, sh = readSheet()) {
   return [...(draft.length ? [`장면 ${draft.join(', ')} 이(가) 아직 자리표시입니다 (그 마일스톤을 기획해 장면을 채우고 다시 승인받는다)`] : []), ...openRisks(id, sh).map((d) => `착수 전 ${d.id} 가 풀리지 않았습니다 (${d.why})`)]
 }
 // 계획 밖 결정 수: 마일스톤 시작 때 남긴 "결정과 시험" 번호(gates.plan_marks)에 없던 번호의 수. 닫으면 gates.unplanned 에 남는다.
+// 아직 시작하지 않은 뒤 마일스톤의 착수 전에 든 번호는 그 마일스톤의 기획이다(시작 때 plan_marks 에 들어가 계획 안이 된다). 지금 마일스톤에 세지 않는다.
 // 돌려주는 값: { id, now, total, said }  id·now = 지금(시작한 뒤면 지금 마일스톤, 아니면 마지막으로 닫은 것), total = 누적, said = 기획서에 리더가 적은 누적 수.
 export function unplanned(st, sh = readSheet()) {
   const base = st.gates.plan_marks?.[st.milestone]
-  const counted = { ...(st.gates.unplanned ?? {}), ...(base && !st.closed.includes(st.milestone) ? { [st.milestone]: new Set((sh?.marks ?? []).map((x) => x.id).filter((x) => !base.includes(x))).size } : {}) }
+  const later = new Set((sh?.ms ?? []).filter((m) => m.id !== st.milestone && !st.closed.includes(m.id)).flatMap((m) => m.risks))
+  const counted = { ...(st.gates.unplanned ?? {}), ...(base && !st.closed.includes(st.milestone) ? { [st.milestone]: new Set((sh?.marks ?? []).map((x) => x.id).filter((x) => !base.includes(x) && !later.has(x))).size } : {}) }
   const id = base ? st.milestone : st.closed.findLast((x) => x in counted)
   if (!id) return null
   const said = sh?.grade?.match(/\d+/)?.[0]

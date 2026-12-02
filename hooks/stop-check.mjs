@@ -130,8 +130,8 @@ async function main() {
   const root = repoRoot(cwd)
   if (!root) return
   // 이 세션을 리더 세션으로 적는다(닫힘 알림의 컨텍스트 사용률). 작업자 창의 세션은 rail.mjs 가 거른다.
-  if (typeof input.session_id === 'string' && RAIL_BIN && existsSync(path.join(root, '.rail/state.json')))
-    spawnSync(process.execPath, [RAIL_BIN, 'leader', input.session_id], { env: childEnv(root), timeout: 10_000 })
+  // 리더면 같은 작업 폴더에서 도는 열린 작업자의 step 을 돌려받는다(작업자 세션 자신이면 빈 줄).
+  const shared = RAIL_BIN && existsSync(path.join(root, '.rail/state.json')) ? String(spawnSync(process.execPath, [RAIL_BIN, 'leader', String(input.session_id ?? '')], { env: childEnv(root), timeout: 10_000, encoding: 'utf8' }).stdout ?? '').trim() : ''
   const cfg = readConfig(root)
   COMMAND = cfg.cmd
   MAX_HOLDS = cfg.max
@@ -172,6 +172,11 @@ async function main() {
   if (!COMMAND) return // 검사 명령이 아직 정해지지 않았다
   if (before.changed.every((f) => f.endsWith('.md'))) return // 문서만 바뀌었다
   if (cache.passedHash === before.hash) return // 마지막 통과 뒤 그대로다
+  // 같은 폴더에서 작업자가 일하는 중이면 시험이 잠깐 깨져 있는 것이 정상이다. 돌리지도 붙잡지도 않고, 작업자 묶음마다 한 번 남긴다.
+  if (shared) {
+    if (cache.busyKey !== shared) save({ busyKey: shared }), warn(`같은 폴더에서 작업자(${shared})가 일하는 중이라 검사하지 않고 멈춤을 통과시킨다. 작업자가 끝나면 다시 본다.`), railLog(root, 'hook_passed', { hook: 'stop-check', reason: 'worker-busy', workers: shared.split(' ') })
+    return
+  }
 
   // 빌드와 시험
   const result = await run(root)

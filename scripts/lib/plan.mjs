@@ -86,7 +86,7 @@ export function planProblems(plan, st) {
     if (r.cells.length !== plan.cols.length)
       p.push(`${plan.rel} ${r.step}: 칸이 ${r.cells.length}개인데 ${basis}은 ${plan.cols.length}칸입니다 (넘치거나 모자란 "|" 를 확인하세요)`)
     if (seen.has(r.step)) p.push(`${plan.rel}: step ${r.step} 줄이 두 번 나옵니다`)
-    for (const w of r.waits ?? []) if (!seen.has(w)) p.push(`${plan.rel} ${r.step}: 기다리는 step ${w} 이(가) 표에서 이 줄보다 앞에 없습니다`)
+    for (const w of r.waits ?? []) if (!seen.has(w)) p.push(`${plan.rel} ${r.step}: 기다리는 step ${w} 이(가) 표에서 이 줄보다 앞에 없습니다 (${w} 줄을 이 줄 위로 옮긴다)`)
     if (r.wait.trim() && r.waits?.length === 0 && !/^(없음|-|—)$/.test(r.wait.trim())) p.push(`${plan.rel} ${r.step}: "기다리는 step" 칸을 읽지 못했습니다 ("M5-1, M5-2" 꼴, 없으면 "없음")`)
     seen.add(r.step)
   }
@@ -123,7 +123,7 @@ export function planViolations(st, allowCurrent) {
   return out
 }
 
-// 마일스톤을 닫으려면(장면 관문) step 표가 바르고 모든 step 의 "상태" 칸이 ✅ 여야 한다. 표 검사(planProblems)는 이 관문, 미리 승인(plan approve), status 의 안내만 쓴다.
+// 마일스톤을 닫으려면(장면 관문) step 표가 바르고 모든 step 의 "상태" 칸이 ✅ 여야 한다. 표 검사(planProblems)는 이 관문, 미리 승인(plan approve), status 의 안내, step-start 의 경고가 쓴다.
 export function stepsDoneProblems(st) {
   const plan = readPlan(st.milestone)
   if (plan === null) return [`docs/plan/${st.milestone}.md (step 표)가 없습니다`]

@@ -4,7 +4,7 @@ import { fail, gitIn, isGitTop, out, today } from './core.mjs'
 import { stepGate } from './gates.mjs'
 import { partOff } from './parts.mjs'
 import { featureProblems } from './check.mjs'
-import { activeRows, isActive, isFeatureRole, readPlan, writeStatus } from './plan.mjs'
+import { activeRows, isActive, isFeatureRole, planProblems, readPlan, writeStatus } from './plan.mjs'
 import { deviceProblems } from './scene.mjs'
 import { appendLog, readEvents, saveState } from './state.mjs'
 import { leftWorktrees } from './worktree.mjs'
@@ -23,6 +23,9 @@ export function cmdStepStart({ pos }) {
   const first = !readEvents().some((e) => e.event === 'step_start' && e.milestone === st.milestone)
   appendLog('step_start', st, { step: stepId, role: row.role, ...(others.length ? { alongside: others } : {}) })
   out(`[step] ${stepId} 시작 (${row.role}). 상태 칸: ⏳ 진행 중${others.length ? `\n함께 진행 중: ${others.join(', ')}` : ''}`)
+  // 승인 뒤 더한 줄(고침 등)로 생긴 표 문제는 닫기 관문이 막는다. 막지 않고 지금 알린다(줄 차례는 지금 고치는 것이 가장 싸다).
+  const tp = planProblems(readPlan(st.milestone), st)
+  if (tp.length) appendLog('gate_warning', st, { target: 'step-start', step: stepId, warnings: tp }), out(`[표 검사] 이대로면 닫기 관문이 막습니다. 지금 표를 고친다:\n${tp.map((p) => `  - ${p}`).join('\n')}`)
   // 자율 모드: 마일스톤의 첫 step 을 사람의 "시작" 승인 없이 열었음을 남긴다.
   if (first && autonomyOn()) {
     appendLog('auto_start', st, { step: stepId, steps: plan.rows.map((r) => r.step) })

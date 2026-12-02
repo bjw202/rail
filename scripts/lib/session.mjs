@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import tty from 'node:tty'
-import { F } from './core.mjs'
+import { F, gitIn, out } from './core.mjs'
 import { loadState, lock, saveState, unlock } from './state.mjs'
 import { openWorkers } from './workers.mjs'
 
@@ -52,7 +52,12 @@ export function noteLeader(sid, title) {
     unlock()
   }
 }
-export const cmdLeader = ({ pos }) => noteLeader(pos[0])
+// 마무리 검사 훅이 부른다. 리더 세션을 적고, 이 세션이 작업자(열린 작업자의 창, rail/<step> 브랜치의 worktree)가 아니면 같은 작업 폴더에서 도는(worktree 없는) 열린 작업자의 step 을 낸다.
+export function cmdLeader({ pos }) {
+  noteLeader(pos[0])
+  const [open, term] = [openWorkers(loadState()), process.env.ORCA_TERMINAL_HANDLE]
+  if (!open.some((w) => term && w.terminal === term) && !/^rail\//.test(gitIn(['symbolic-ref', '-q', '--short', 'HEAD']).out)) out(open.filter((w) => !w.worktree).map((w) => w.step).join(' '))
+}
 // 주인의 상태줄 스크립트가 세션마다 남기는 컨텍스트 사용률. 없으면 null("CW 모름").
 export function contextPercent(sid) {
   if (typeof sid !== 'string' || !/^[\w-]{1,128}$/.test(sid)) return null
