@@ -6,6 +6,6 @@
   "codexRoles": ["final-review"],
   "autonomy": { "mode": "off" },
   "sizeKB": { "CLAUDE.md": 6, "살아 있는 세 줄": 2 },
-  "insurance": ["guard-tests", "stop-check", "gate:close", "stop:same_failure"],
+  "insurance": ["guard-tests", "stop-check", "gate:close", "stop:same_failure", "stop:human"],
   "disabled": []
 }

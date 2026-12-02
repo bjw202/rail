@@ -118,6 +118,21 @@ describe('③ 빼기 후보 계산', () => {
     assert.ok(TEMPLATE.insurance.includes('stop:same_failure'), '시작 틀 config 의 보험에도 있다')
   })
 
+  test('사람 답 멈춤(stop:human)은 기본 보험이라, 자율 모드가 켜져 있던 세 마일스톤 동안 막음이 0 이어도 후보가 아니고 끄기도 거절한다', () => {
+    const on = { commitPolicy: 'auto-local', autonomy: { mode: 'on' } }
+    const root = usageRoot(on)
+    const u = usage(root)
+    assert.equal(u.parts.find((p) => p.id === 'stop:human').by.M3.blocked, 0)
+    assert.ok(!u.candidates.list.includes('stop:human') && u.parts.find((p) => p.id === 'stop:human').insurance)
+    assert.ok(u.candidates.list.includes('stop:busy'), '보험이 아닌 멈춤 규칙은 그대로 후보')
+    assert.match(u.candidates.why, /^뽑는 규칙: 최근 닫힌 M1·M2·M3 동안/)
+    const off = run(root, ['policy', 'set', 'disable', 'stop:human', '--said', '꺼'])
+    assert.equal(off.code, 1)
+    assert.match(off.err, /stop:human 는 보험 부품이라 끌 수 없습니다/)
+    assert.ok(usage(usageRoot({ ...on, insurance: [] })).candidates.list.includes('stop:human'), '보험에서 빼면 후보가 될 수 있다')
+    assert.ok(TEMPLATE.insurance.includes('stop:human'), '시작 틀 config 의 보험에도 있다')
+  })
+
   test('켜짐은 autonomy.mode 의 policy_change 로 따라가고, auto_start 가 있으면 켜진 것으로 본다', () => {
     const turnOn = (m, n) => (m === 'M3' ? [ev(n(), 'policy_change', m, { key: 'autonomy.mode', from: 'off', to: 'on' })] : [])
     const u = usage(usageRoot({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } }, turnOn))

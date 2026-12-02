@@ -80,7 +80,7 @@ describe('빼기 후보', () => {
     const u = usageJson(usageRoot())
     assert.deepEqual(u.candidates.window, ['M1', 'M2', 'M3'])
     assert.deepEqual(u.candidates.list, ['feature-check', 'review-must', 'rehearsal'], '자율 모드가 꺼져 있던 멈춤 규칙과 순서 검사는 후보가 아니다')
-    for (const ins of ['guard-tests', 'stop-check', 'gate:close']) assert.ok(!u.candidates.list.includes(ins), `${ins} 는 기본 보험이다`)
+    for (const ins of ['guard-tests', 'stop-check', 'gate:close', 'stop:same_failure', 'stop:human']) assert.ok(!u.candidates.list.includes(ins), `${ins} 는 기본 보험이다`)
   })
 
   test('config 의 insurance 목록이 보험을 정한다', () => {
@@ -123,7 +123,7 @@ describe('부품 끄기 (policy set disable)', () => {
   })
 
   test('꺼진 검증기는 돌지 않고, 멈춤 규칙과 표 검사도 꺼지면 일하지 않는다', () => {
-    const root = milestoneRoot({ verify: [{ name: 'mark', command: `node -e "require('fs').writeFileSync('ran','')"` }] })
+    const root = milestoneRoot({ verify: [{ name: 'mark', command: `node -e "require('fs').writeFileSync('ran','')"` }], insurance: ['guard-tests', 'stop-check', 'gate:close', 'stop:same_failure'] })
     ok(run(root, ['policy', 'set', 'disable', 'verify', '--said', '꺼']))
     ok(run(root, ['verify']))
     assert.ok(!existsSync(path.join(root, 'ran')), '검증기 명령이 돌지 않았다')

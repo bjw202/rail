@@ -174,14 +174,21 @@ describe('설치', () => {
     assert.doesNotMatch(install(now).out, /옛 역할/)
     assert.doesNotMatch(install(repo()).out, /옛 역할/)
   })
-  test('보험 목록(insurance)에 stop:same_failure 가 없는 옛 config 에는 더하라고 한 줄 알리고, 있거나 칸이 없으면 알리지 않는다', () => {
+  test('보험 목록(insurance)에 stop:same_failure·stop:human 이 없는 옛 config 에는 빠진 것마다 더하라고 한 줄씩 알리고, 있거나 칸이 없으면 알리지 않는다', () => {
     const old = repo()
     put(old, '.rail/config.json', JSON.stringify({ insurance: ['guard-tests', 'stop-check', 'gate:close'] }))
-    assert.match(install(old).out, /\[알림\] 이 판에서 보험 기본값에 stop:same_failure\(같은 실패 반복 차단기\)가 더해졌습니다/)
+    const oldOut = install(old).out
+    assert.match(oldOut, /\[알림\] 이 판에서 보험 기본값에 stop:same_failure\(같은 실패 반복 차단기\)가 더해졌습니다/)
+    assert.match(oldOut, /\[알림\] 이 판에서 보험 기본값에 stop:human\(질문이 열린 동안 사람 답 없이 넘어가지 않게 하는 멈춤\)이 더해졌습니다/)
+    const half = repo()
+    put(half, '.rail/config.json', JSON.stringify({ insurance: ['guard-tests', 'stop-check', 'gate:close', 'stop:same_failure'] }))
+    const halfOut = install(half).out
+    assert.doesNotMatch(halfOut, /stop:same_failure/)
+    assert.match(halfOut, /보험 기본값에 stop:human/)
     const now = repo()
-    put(now, '.rail/config.json', JSON.stringify({ insurance: ['guard-tests', 'stop:same_failure'] }))
-    assert.doesNotMatch(install(now).out, /stop:same_failure/)
-    assert.doesNotMatch(install(repo()).out, /stop:same_failure/)
+    put(now, '.rail/config.json', JSON.stringify({ insurance: ['guard-tests', 'stop:same_failure', 'stop:human'] }))
+    assert.doesNotMatch(install(now).out, /stop:same_failure|stop:human/)
+    assert.doesNotMatch(install(repo()).out, /stop:same_failure|stop:human/)
   })
   test('이미 CLAUDE.md 가 있는 레포는 처음 설치 때도 건드리지 않는다', () => {
     const root = repo()

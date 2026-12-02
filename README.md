@@ -240,7 +240,7 @@ cd C:\projects\my-app; rail-install
 | `workerPermission` | Claude 작업자의 권한 모드. `skip`(`--dangerously-skip-permissions`) 또는 `auto`(`--permission-mode auto`). 칸이 없으면 Claude Code 관리 정책 파일이 권한 끄기를 막았을 때만 `auto`, 아니면 `skip`. Codex 작업자에는 쓰지 않습니다 | 없음(자동으로 고름) |
 | `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 "네·맞음" 같은 답, 또는 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답이 허락입니다. 사람 허락은 질문에 적은 시험 파일만 엽니다(파일 경로가 없는 질문은 허락이 아닙니다) | `human` |
 | `notify.bot` | 마일스톤 닫힘·폭주 알림을 보낼 Orca 봇 이름 | 없음(안 보냄) |
-| `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close", "stop:same_failure"]` |
+| `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close", "stop:same_failure", "stop:human"]` |
 | `disabled` | 한 마일스톤 동안 꺼 둔 부품. 닫으면 다시 켜집니다 | `[]` |
 | `proto.maxMinutes`, `proto.maxUSD` | 시제품 지시서에 실리는 시간·비용 안내 | 15분, $3 |
 | `autonomy.mode` | 자율 모드 `on`/`off`. 사람만 바꿈 | `off` |

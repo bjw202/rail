@@ -27,8 +27,8 @@ export const PARTS = [
 ]
 export const PART_IDS = PARTS.map((p) => p.id)
 export const FIXED = PARTS.filter((p) => p.fixed).map((p) => p.id)
-// 보험: 드물게 쓰여도 한 번 놓치면 크게 다치는 부품(같은 실패 반복을 끊는 차단기 stop:same_failure 포함). 빼기 후보에서 빼고, 끄기를 거절한다.
-export const INSURANCE_DEFAULT = ['guard-tests', 'stop-check', 'gate:close', 'stop:same_failure']
+// 보험: 드물게 쓰여도 한 번 놓치면 크게 다치는 부품(같은 실패 반복을 끊는 차단기 stop:same_failure 와 함께, 사람 답 없이 넘어가지 않게 하는 멈춤 stop:human 포함). 빼기 후보에서 빼고, 끄기를 거절한다.
+export const INSURANCE_DEFAULT = ['guard-tests', 'stop-check', 'gate:close', 'stop:same_failure', 'stop:human']
 export const insurance = () => strList(loadConfig().insurance) ?? INSURANCE_DEFAULT
 // 꺼 둔 부품. 보험, 끄지 않는 부품(fixed), 모르는 이름은 config 에 적혀 있어도 끄지 않는다.
 export const disabledParts = () => (strList(loadConfig().disabled) ?? []).filter((id) => PART_IDS.includes(id) && !FIXED.includes(id) && !insurance().includes(id))

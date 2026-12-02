@@ -47,7 +47,7 @@ export function usage(st = loadState(), ev = readEvents()) {
   const touched = (id) => win.some((b) => b.events.some((e) => e.part === id && ['part_disabled', 'policy_change', 'part_enabled'].includes(e.event)))
   const idle = (p, x) => !x.unmeasured && (p.evidence ? x.ran === 0 : x.blocked === 0 && !x.found)
   const list = win.length < 3 ? [] : PARTS.filter((p, i) => !parts[i].insurance && !p.fixed && !touched(p.id) && win.every((b) => idle(p, parts[i].by[b.id]))).map((p) => p.id)
-  const why = win.length < 3 ? `닫힌 마일스톤이 ${win.length}개라 아직 뽑지 않습니다. 3개부터 뽑습니다` : `최근 닫힌 ${win.map((b) => b.id).join('·')} 에서 막는 부품은 한 번도 안 막았고(기능 확인·리뷰 must 는 기록에 must 도 없었고), 검증기·리허설은 한 번도 안 돈 것. 보험·순서 검사·잴 수 없는 멈춤 규칙은 보지 않음`
+  const why = win.length < 3 ? `닫힌 마일스톤이 ${win.length}개라 아직 뽑지 않습니다. 3개부터 뽑습니다` : `뽑는 규칙: 최근 닫힌 ${win.map((b) => b.id).join('·')} 동안 막는 부품은 한 번도 막지 않았을 때, 증거 부품(검증기·리허설)은 한 번도 돌지 않았을 때 후보로 올림(기능 확인·리뷰 must 는 must 가 나온 것도 일한 것으로 셈). 보험·순서 검사·잴 수 없는 멈춤 규칙은 보지 않음`
   return { milestones: bs.map((b) => ({ id: b.id, closed: b.closed, autonomy: b.auto })), parts, candidates: { list, window: win.map((b) => b.id), why }, disabled: off, insurance: ins }
 }
 export const candidateLine = (c) => `빼기 후보: ${c.list.length ? c.list.join(', ') : '없음'} (${c.why})`

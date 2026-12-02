@@ -181,10 +181,10 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 빼기 후보는 최근 닫힌 마일스톤 세 개 모두에서 일하지 않은 부품입니다(`scripts/lib/usage.mjs:usage`). "일하지 않음"은 부품마다 다르게 봅니다.
 
-- **막는 부품**(`gate:close`, `feature-check`, `review-must`, 훅 둘): 한 번도 막지 않았으면 후보입니다. 다만 막지 않고 일하는 몫을 사건 기록 밖에서 세는 부품(`PARTS` 의 `found`)은 그것도 0 이어야 합니다. 지금은 둘입니다. `feature-check` 는 그 마일스톤의 확인 기록(`.rail/check/<Mx>-*.json`), `review-must` 는 리뷰 기록(`.rail/review/<Mx>-*.json`) 가운데 must 가 있었던 수입니다(`usage` 표에 "찾음n"). must 가 있어 처리할 일이 있었던 마일스톤은 must 를 미리 모두 처리해 막음이 0 이어도 일한 것입니다(hbo-tube M9 must 5·M10 must 4 가 모두 `fixed` 였는데 `review-must` 가 두 번 후보로 떴음). 같은 꼴(막음만 세는데 실제 값은 다른 곳에 남는 부품)을 `PARTS` 전체에서 훑었고, 보험(`gate:close`·훅 둘·`stop:same_failure`)은 후보 계산에 들지 않고, 같은 꼴로 남은 것은 자율 멈춤 규칙 `stop:human`·`stop:busy` 둘입니다(막을 때만 기록하고 찾음 셈이 없음).
+- **막는 부품**(`gate:close`, `feature-check`, `review-must`, 훅 둘): 한 번도 막지 않았으면 후보입니다. 다만 막지 않고 일하는 몫을 사건 기록 밖에서 세는 부품(`PARTS` 의 `found`)은 그것도 0 이어야 합니다. 지금은 둘입니다. `feature-check` 는 그 마일스톤의 확인 기록(`.rail/check/<Mx>-*.json`), `review-must` 는 리뷰 기록(`.rail/review/<Mx>-*.json`) 가운데 must 가 있었던 수입니다(`usage` 표에 "찾음n"). must 가 있어 처리할 일이 있었던 마일스톤은 must 를 미리 모두 처리해 막음이 0 이어도 일한 것입니다(hbo-tube M9 must 5·M10 must 4 가 모두 `fixed` 였는데 `review-must` 가 두 번 후보로 떴음). 같은 꼴(막음만 세는데 실제 값은 다른 곳에 남는 부품)을 `PARTS` 전체에서 훑었고, 보험(`gate:close`·훅 둘·`stop:same_failure`·`stop:human`)은 후보 계산에 들지 않고, 같은 꼴로 남은 것은 자율 멈춤 규칙 `stop:busy` 하나입니다(막을 때만 기록하고 찾음 셈이 없음). `stop:human` 의 막음은 질문이 열린 동안 리더가 `next` 를 부를 때만 남아, 질문 뒤 턴을 끝내면 0 으로 보입니다(hbo-tube M15·M16 닫기 때 후보로 떴음). 질문이 열린 동안 다음 단계를 막는 것은 장면 질문 말고는 이 규칙뿐이라 보험에 넣었습니다.
 - **증거를 만드는 부품**(`verify`, `rehearsal`, `PARTS` 의 `evidence`): 막지 않아도 돌 때마다 마일스톤의 증거(검증 결과, 리허설 통과 수)를 남기므로, 한 번도 돌지 않았을 때만 후보입니다.
 - **자율 멈춤 규칙**(`stop:*`, `PARTS` 의 `auto`): 그 마일스톤 동안 자율 모드가 꺼져 있었으면 일할 기회가 없었으므로 표에 "잴 수 없음"으로 보이고 후보가 되지 않습니다. 켜져 있었는지는 사건 기록으로 판단합니다(`usage.mjs:buckets`): `autonomy.mode` 를 바꾼 `policy_change` 를 차례로 따라가고(처음 값은 첫 바꿈의 `from`, 바꾼 적이 없으면 지금 config 값), 그 마일스톤에 `auto_start` 가 있으면 켜진 것으로 봅니다. `autonomy_stop` 은 판단에 쓰지 않습니다. 자율 모드가 꺼져 있어도 `next` 를 부르면 `human` 같은 까닭이 남기 때문입니다(7절).
-- **빼지 않는 부품**: 보험 부품(기본 `guard-tests`, `stop-check`, `gate:close`, 같은 실패 반복을 끊는 차단기 `stop:same_failure`. 옛 config 의 `insurance` 에 이것이 없으면 설치가 한 줄 알림)과 순서 검사 `gate:order`(`fixed`, 끌 것이 없음), 그 세 마일스톤 동안 꺼 보았던 부품은 후보로 보지 않습니다.
+- **빼지 않는 부품**: 보험 부품(기본 `guard-tests`, `stop-check`, `gate:close`, 같은 실패 반복을 끊는 차단기 `stop:same_failure`, 질문이 열린 동안 사람 답 없이 넘어가지 않게 하는 멈춤 `stop:human`. 옛 config 의 `insurance` 에 뒤의 둘이 없으면 설치가 빠진 것마다 한 줄 알림)과 순서 검사 `gate:order`(`fixed`, 끌 것이 없음), 그 세 마일스톤 동안 꺼 보았던 부품은 후보로 보지 않습니다.
 
 사람이 끈 부품은 그 마일스톤을 닫을 때 다시 켜집니다. 예전 기록에 남은 `commit_gate` 사건이나 config 의 `disabled` 에 적힌 `commit` 은 모르는 이름이라 그냥 무시합니다.
 
@@ -400,7 +400,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | 5 | `off` | 16 | 자율 모드 꺼짐, 또는 켜졌지만 커밋 정책이 `auto-local` 아님 |
 | — | (할 일 있음) | 0 | 멈출 까닭 없음 |
 
-`human`, `busy`, `same_failure` 셋은 부품(`stop:<까닭>`)이라 사람이 끌 수 있고(`same_failure` 는 기본 보험이라 보험에서 빼야 끔), 꺼져 있으면 멈추지 않고 `part_disabled` 를 남깁니다. 자율 모드가 꺼져 있던 마일스톤에서는 이 셋을 "잴 수 없음"으로 보고 빼기 후보에 올리지 않습니다(3절 "부품과 덜어내기"). 멈춤 까닭이 바뀔 때만 `autonomy_stop` 을 남기므로 30분마다 불러도 기록이 쌓이지 않습니다.
+`human`, `busy`, `same_failure` 셋은 부품(`stop:<까닭>`)이라 사람이 끌 수 있고(`same_failure`·`human` 은 기본 보험이라 보험에서 빼야 끔), 꺼져 있으면 멈추지 않고 `part_disabled` 를 남깁니다. 자율 모드가 꺼져 있던 마일스톤에서는 이 셋을 "잴 수 없음"으로 보고 빼기 후보에 올리지 않습니다(3절 "부품과 덜어내기"). 멈춤 까닭이 바뀔 때만 `autonomy_stop` 을 남기므로 30분마다 불러도 기록이 쌓이지 않습니다.
 
 예전 판의 **예산 규칙**(비용 명령, 진척 뒤·마일스톤·하루 상한)은 어느 레포에서도 한 번도 멈춘 적이 없어 뺐습니다(2026-11-29, 종료 코드 12 도 없음).
 
@@ -445,19 +445,19 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 
 ## 10. 크기
 
-이 저장소에서 `wc -l` 로 센 줄 수입니다(2026-12-02, hbo-tube M11~M13 의 걸림 셋 — 계획 밖 결정을 맞는 마일스톤에 세기, 표 줄 차례를 `step-start` 에서 알리기, 작업자가 도는 동안 마무리 검사가 리더를 붙잡지 않기 — 을 고친 뒤).
+이 저장소에서 `wc -l` 로 센 줄 수입니다(2026-12-02, hbo-tube M15·M16 닫기 뒤 작은 고침 둘 — `stop:human` 을 보험에 넣기, 빼기 후보 설명을 뽑는 규칙으로 읽히게 고치기 — 뒤. 실행 코드 줄 수는 그대로).
 
 | 묶음 | 파일 | 줄 |
 |---|---|---|
 | 레일 실행 코드: 입구와 모듈 | `scripts/rail.mjs`, `scripts/lib/*.mjs` 26개 | 2,937 (입구 69, 모듈 2,868) |
 | 레일 실행 코드: 훅 | `hooks/*.mjs` 4개 | 496 |
-| 레일 실행 코드 합 | | **3,433** (앞 판 3,418 에서 +15: 뒤 마일스톤 착수 전 번호를 계획 밖 결정에서 빼기 `docs.mjs:unplanned`(+2), `step-start` 뒤 표 검사 경고 `steps.mjs:cmdStepStart`(+3), 같은 폴더 작업자 알리기 `session.mjs:cmdLeader`(+5)와 마무리 검사의 통과 `stop-check.mjs`(+5). 그 앞 판들의 기록은 git 에) |
-| 설치 도구 | `scripts/install.mjs` | 151 (+1: 옛 config 의 보험 목록에 `stop:same_failure` 가 없으면 알리는 줄을 같은 알림 묶음에 넣음) |
+| 레일 실행 코드 합 | | **3,433** (앞 판과 같음: `parts.mjs:INSURANCE_DEFAULT` 에 이름 하나를 더하고 `usage.mjs:usage` 의 후보 설명 문장을 바꿨을 뿐. 그 앞 판들의 기록은 git 에) |
+| 설치 도구 | `scripts/install.mjs` | 151 (줄 수 그대로: 옛 config 의 보험 목록에 `stop:same_failure`·`stop:human` 이 없으면 빠진 것마다 알리는 항목을 같은 알림 줄에 넣음) |
 | 스킬 | `skills/*/*.md` 5개 | 145 (줄 수 그대로: 앞 결정·깨진 가정·한도와 대 보기를 추천 전으로 옮기고 "다음번에도 혼자 같은 결과" 물음을 더함, 작업자 명세는 방법 대신 깨지면 안 되는 사용자 행동을 완료 기준으로 — 있는 문장 안에서) |
 | 시작 틀 | `templates/` 9개(`docs/RAIL.md`, `CLAUDE.md` 14줄 포함) | 244 (줄 수 그대로: `docs/RAIL.md` 에서 기준선 파일 말을 뺌) |
-| 시험 | `tests/*.mjs` 33개(시험 파일 32개와 도우미) | 5,674 |
+| 시험 | `tests/*.mjs` 33개(시험 파일 32개와 도우미) | 5,696 |
 
-시험 수는 맥에서 355개이고, `npm test` 를 돌리면 352개 통과, 3개 건너뜀(Windows 에서만 도는 시험), 실패 0개입니다(직접 돌려 확인). Windows 에서만 도는 시험 잠금 경로 묶음(Git Bash 꼴, 8.3 짧은 이름, 대소문자) 6개는 맥에서는 묶음째 건너뛰어 수에 들지 않습니다. 제품 레포에 깔린 레일의 크기는 `usage.mjs:railSize` 가 `.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `docs/RAIL.md` 의 줄바꿈 수로 세어 `rail_size` 사건에 남깁니다.
+시험 수는 맥에서 356개이고, `npm test` 를 돌리면 353개 통과, 3개 건너뜀(Windows 에서만 도는 시험), 실패 0개입니다(직접 돌려 확인). Windows 에서만 도는 시험 잠금 경로 묶음(Git Bash 꼴, 8.3 짧은 이름, 대소문자) 6개는 맥에서는 묶음째 건너뛰어 수에 들지 않습니다. 제품 레포에 깔린 레일의 크기는 `usage.mjs:railSize` 가 `.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `docs/RAIL.md` 의 줄바꿈 수로 세어 `rail_size` 사건에 남깁니다.
 
 ## 11. 코드가 보지 않는 것
 
