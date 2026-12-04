@@ -56,7 +56,11 @@ describe('지금 사실과 코드 지도 (지침·틀 문장)', () => {
     // 닫을 때 고치기(없으면 만들기)는 이제 닫기 안내가 말한다(rail-tiny-fixes 시험). 스킬은 판단만 남긴다.
     assert.match(read('skills/rail-check/SKILL.md'), /코드 지도는 있는 코드 그대로 쓰고 미리 설계하지 않는다\(꼴은 닫기 안내에 있다\)/)
     const w = read('skills/rail-milestone/workers.md')
-    assert.match(w, /`CLAUDE\.md` 의 코드 지도를 먼저 읽고, 지도와 다른 구조.*보고에 적어라/)
+    // 작업자가 먼저 읽고 보고에 적는 말은 worker start 가 붙인다(rail-structure 시험). 스킬은 손으로 넣지 말라고만 한다.
+    assert.match(w, /기능·고침 명세에는 `worker start` 가 끝에 "코드 지도" 절.*을 붙인다\. 손으로 넣지 않는다\./)
+    assert.match(w, /가장 많이 자란 파일\(`git diff --stat` 로 본다\)과 잠긴 시험 때문에 남은 옛 함수 중 다음 기능을 어렵게 하는 것을 nice 에 적어라/)
+    assert.match(w, /잠긴 시험 때문에 남긴 옛 함수가 적혀 오면 기획서 "## 나중에" 에 한 줄로 옮긴다\(다음 기획 때 정리 step 후보\)\. 지울지 주인에게 묻지 않는다\./)
+    assert.match(read('templates/CLAUDE.md'), /마일스톤을 닫을 때마다 덧붙이지 않고 영역별로 다시 쓰고, 종류 목록 같은 상세는 규칙 파일에만 적는다/)
     assert.match(w, /기획서의 지금 사실\(맨 위 네 줄·화면·바뀐 결정 표시\)과 `CLAUDE\.md` 의 코드 지도가 이번 변경과 맞는지 본다/)
   })
 })

@@ -10,7 +10,7 @@ import { isActive, isDone, readPlan } from './plan.mjs'
 import { RULES_MARK, rulesText } from './rules.mjs'
 import { staleGrant } from './stale.mjs'
 import { appendLog, loadState, readEvents, sleepMs, withLock } from './state.mjs'
-import { createWorktree, isolated, leftWorktrees, mergeWorktree, removeWorktree } from './worktree.mjs'
+import { MAKER_ROLES, createWorktree, isolated, leftWorktrees, mergeWorktree, removeWorktree } from './worktree.mjs'
 
 
 // 아직 닫지 않은 작업자: worker_start 뒤에 같은 step 의 worker_closed 가 없는 것. 닫힌 마일스톤의 기록은 보지 않는다.
@@ -165,8 +165,11 @@ export function workerStart(steps, flags, usage) {
       out(`[작업자 실패] ${p.step}: worktree 를 만들지 못했습니다 (${wt.error}).`)
       continue
     }
-    if (wt && !read(p.spec).includes('(레일이 붙임)'))
+    if (wt && !read(p.spec).includes('## 작업 폴더와 커밋'))
       fs.appendFileSync(p.spec, `\n\n## 작업 폴더와 커밋 (레일이 붙임, 앞의 "커밋하지 마라"보다 우선)\n- 이 일은 git worktree ${wt.worktree} (브랜치 ${wt.branch}) 에서 한다. main 작업 폴더는 고치지 마라.\n- 끝나면 이 step 의 파일만 git add 해서 이 브랜치에 커밋하라(conventional commits). 푸시·합치기는 하지 마라. 커밋 안 된 변경이 남으면 리더가 합치지 못한다.\n`)
+    // 만드는 역할(feature·fix)에는 코드 지도 절을 붙인다. 리더가 같은 말을 이미 적었으면 붙이지 않는다.
+    if (MAKER_ROLES.includes(role) && !read(p.spec).includes('코드 지도를 먼저 읽'))
+      fs.appendFileSync(p.spec, `\n\n## 코드 지도 (레일이 붙임)\n- \`CLAUDE.md\` 의 코드 지도를 먼저 읽는다. 지도와 다른 구조(새 폴더·모듈, 다른 자료 길)를 만들었거나, 잠긴 시험 때문에 옛 함수·옛 길을 지우지 못하고 남겼으면 worker_done 보고에 적는다.\n- 같은 일을 하는 길이 둘 이상이면(규칙 파일 \`.claude/rules\` 에 적혀 있다) 둘 다 확인한다.\n`)
     const undo = () => wt && withLock(() => removeWorktree({ step: p.step, branch: wt.branch, path: wt.worktree }))
     const g = p.grant?.at ? p.grant : null
     if (p.grant?.refused) out(`[시험 고치기] ${p.step}: ${p.grant.refused}`)

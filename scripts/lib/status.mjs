@@ -47,7 +47,7 @@ export function cardHint(d, m, st) {
   return `기획서 ${id} 줄 아래에 후보 2~3개(하나는 가장 단순한 안, 후보마다 결과와 깨지는 장면 한 줄)와 추천을 붙여 보이고 ask "${id} 는 A/B/C 중 무엇으로 할까요? (추천대로도 됩니다)" --kind decide 로 묻고 턴을 끝내기. 봐야 아는 결정이면 먼저 docs/decisions/${id}-<이름>.md 시제품 카드("# ${id} (질문 제목)" / "마일스톤: ${m}" / "시제품: 예" / "## 질문" / "## 변주"(- p1-이름: 한두 줄, 2~3개) / "## 스크린샷"(- d-1124.png: 2026-11-24, 데스크톱 폭 1280))를 쓰고 /rail 을 다시 본다. ${after}`
 }
 // 닫기 전에 할 것: 기획서 "## 살아 있는 세 줄"을 이 마일스톤 동안 고치지 않았으면 고치기(장면 확인으로 갈 때 남긴 지문과 같으면 안 고친 것,
-// 지문이 없는 옛 기록이면 줄에 Mx 가 있는지 본다), 결정 접기, CLAUDE.md 코드 지도 맞추기, 크기 줄. 관문은 아니고 다음 할 일만 알려 준다. 계획 밖 결정 수는 코드가 센 값(docs.mjs unplanned)을 적게 한다.
+// 지문이 없는 옛 기록이면 줄에 Mx 가 있는지 본다), 결정 접기, CLAUDE.md 코드 지도를 영역별로 다시 쓰고 영역 상세는 .claude/rules 로, 크기 줄. 관문은 아니고 다음 할 일만 알려 준다. 계획 밖 결정 수는 코드가 센 값(docs.mjs unplanned)을 적게 한다.
 // 크기 줄: 한도(docs.mjs sizeKB)를 넘은 것에 "접기·옮기기 대상". CLAUDE.md 와 살아 있는 세 줄은 닫기 관문도 막는다.
 export const sizeLine = (sh, lim = sizeKB()) => `크기(CLAUDE.md·살아 있는 세 줄은 한도를 넘으면 닫기가 막힘): 기획서 ${['성공 장면', '결정과 시험', '화면', '살아 있는 세 줄', 'CLAUDE.md'].map((n) => `${n} ${kb(sizeOf(sh, n))}${sizeOf(sh, n) > (lim[n] ?? Infinity) * 1024 ? ' 접기·옮기기 대상' : ''}`).join(' · ')}`
 const beforeClose = (sh, m, st) => {
@@ -60,7 +60,7 @@ const beforeClose = (sh, m, st) => {
   const long = (sh?.scenes ?? []).filter((x) => !x.body.some((l) => /docs\/scenes\//.test(l)) && Buffer.byteLength(x.body.join('\n')) > sizeKB().장면 * 1024).map((x) => x.id)
   const scenes = long.length ? `장면 접기(${long.join(', ')}) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄(자동 확인·진짜 자료·착수 전·이어지는 step·걸리는 시험, 짧게)만 남기고, 고침 이력·깨지는 경우·사람이 볼 점 상세는 docs/scenes/<번호>.md 에 글자 그대로 옮겨 "- 상세: docs/scenes/<번호>.md" 로 가리킨다. ` : ''
   const map = section(read(F.claude) ?? '', /코드\s*지도/).join('\n')
-  return `먼저 ${fixCountLine(m, sh)}${living}${folding}${scenes}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '고친다'}(폴더·모듈마다 맡은 일 한 줄, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 지금 사실만 한 번 적고, 같은 사실이 기획서·코드에 있으면 가리키기만 하며, 명령 옵션 설명은 스크립트 도움말로 옮기며, 특정 파일·폴더를 만질 때만 필요한 규칙은 .claude/rules/<이름>.md(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE.md)로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
+  return `먼저 ${fixCountLine(m, sh)}${living}${folding}${scenes}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '덧붙이지 않고 영역별로 다시 쓴다'}(영역마다 맡은 일 한 줄과 상세 파일 .claude/rules/<영역>.md, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). 영역 상세(종류 목록, 같은 일을 하는 길이 둘이면 그 둘, 그 폴더를 만질 때만 필요한 규칙)는 .claude/rules/<영역>.md(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE.md)에 두고, 이번 변경에 닿은 .claude/rules 파일도 paths 까지 지금 코드에 맞춘다. CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 같은 사실은 한 곳에만 적고 나머지(기획서·코드·규칙 파일)는 가리키며, 명령 옵션 설명은 스크립트 도움말로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
 }
 // 표 승인 질문. 기획서의 "- 걸리는 시험: <파일> — …" 파일이 표의 어느 줄 "고쳐도 되는 파일" 안이면 그 step 의 시험 고치기 허락을 같은 질문에 묶는다.
 const lockedTests = (rm) => (rm?.scenes ?? []).flatMap((s) => s.body.map((l) => l.match(/^\s*[-*]\s*걸리는\s*시험\s*[:：]\s*`?([^\s`,]+)/)?.[1]).filter(Boolean))
@@ -69,7 +69,7 @@ export function startQ(rows, rm) {
   return by.length ? `이대로 시작할까요? ${by.map(([s, fs]) => `${s} 에서 시험 고치기도 허락할까요? (걸리는 시험: ${fs.join(', ')})`).join(' ')} (허락하고 시작 / 바꿀 것)` : '이대로 시작할까요? (시작 / 바꿀 것)'
 }
 // 이미 있는 제품에 더할 때의 기획 차례. 모든 마일스톤을 닫은 뒤와, 다음 마일스톤 장면이 아직 자리표시일 때 함께 쓴다.
-const replanHint = (what) => `${what}: 기획서의 관련 장면·결정(다시 볼 조건)·깨진 가정·"## 나중에"·확인 기록(.rail/check/*.json)의 nice 를 읽고, 그 기능이 닿는 지금 코드와 시험을 확인한다. 지금 되는 것과 바뀔 것을 짧게 보여 주고 같은 기획서를 지금 사실로 고친다(장면 채우기, 맨 위 네 줄·화면 다시 쓰기, 지도 줄, 바뀐 옛 결정은 "결정: 바뀜 (→ D-xx)"). 그 뒤 ${approveHint('PLAN.md', '이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)', '고친 줄을')}`
+const replanHint = (what) => `${what}: 기획서의 관련 장면·결정(다시 볼 조건)·깨진 가정·"## 나중에"·확인·리뷰 기록(.rail/check/*.json, .rail/review/*.json)의 nice 를 읽고, 그 기능이 닿는 지금 코드와 시험을 확인한다. 지금 되는 것과 바뀔 것을 짧게 보여 주고 같은 기획서를 지금 사실로 고친다(장면 채우기, 맨 위 네 줄·화면 다시 쓰기, 지도 줄, 바뀐 옛 결정은 "결정: 바뀜 (→ D-xx)"). 그 뒤 ${approveHint('PLAN.md', '이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)', '고친 줄을')}`
 export const SCENE_PREP = (m) =>
   `점검표 .rail/rehearsal/${m}/checklist.md 를 쓰고(0번은 "지금 화면이 오늘 빌드인가") 명세 .orchestration/${m}-rehearsal-spec.md 로 worker start ${m}-rehearsal --agent claude --role rehearsal. 리허설 작업자는 항목마다 .rail/rehearsal/${m}/<번호>.png 와 result.json({"items":[{"id":"0","check":"<항목>","result":"pass|fail","saw":"<본 숫자 한 줄>","shot":"0.png"}]})을 쓰고 rehearsal-record ${m}`
 

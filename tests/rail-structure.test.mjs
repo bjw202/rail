@@ -197,7 +197,7 @@ describe('⑤ 장면 접기와 Codex 마지막 리뷰의 파일별 규칙', () =
     const n = JSON.parse(run(r, ['status', '--json']).out).next
     assert.match(n, /장면 접기\(S1\) — 장면마다 지금 사실 한두 줄과 레일이 읽는 머리 줄.*docs\/scenes\/<번호>\.md 에 글자 그대로 옮겨 "- 상세: docs\/scenes\/<번호>\.md" 로 가리킨다/)
     assert.match(n, /살아 있는 세 줄"을 M0 기준으로 덧붙이지 않고 세 줄로 다시 쓴다/)
-    assert.match(n, /특정 파일·폴더를 만질 때만 필요한 규칙은 \.claude\/rules\/<이름>\.md\(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE\.md\)로 옮긴다/)
+    assert.match(n, /영역 상세\(종류 목록, 같은 일을 하는 길이 둘이면 그 둘, 그 폴더를 만질 때만 필요한 규칙\)는 \.claude\/rules\/<영역>\.md\(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE\.md\)에 두고, 이번 변경에 닿은 \.claude\/rules 파일도 paths 까지 지금 코드에 맞춘다/)
   })
   test('규칙 고르기: paths 가 이번 변경에 닿는 규칙, paths 없는 규칙, 바뀐 파일이 든 폴더의 CLAUDE.md 만', () => {
     const r = tmp('railrl-')
@@ -249,5 +249,39 @@ else say({ ok: true, result: {} })
     ok(run(r, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'final-review'], env))
     assert.equal(spec().match(/## 이 변경에 걸리는 규칙/g).length, 1)
     assert.ok(existsSync(path.join(r, '.claude/rules/src.md')))
+  })
+})
+
+describe('만드는 역할의 명세 끝에 붙는 코드 지도 절', () => {
+  test('feature·fix 에만 붙고 check·rehearsal·final-review 에는 안 붙으며, 두 번 붙지 않고, 리더가 이미 적었으면 붙이지 않는다', () => {
+    const r = tmp('railmap-')
+    git(r, 'init', '-q'), git(r, 'config', 'user.email', 't@t'), git(r, 'config', 'user.name', 't')
+    put(r, '.rail/config.json', '{}')
+    const roles = { 'M0-1': 'feature', 'M0-1-fix': 'fix', 'M0-1-check': 'check', 'M0-2': 'final-review', 'M0-rehearsal': 'rehearsal', 'M0-3': 'feature' }
+    put(r, 'docs/plan/M0.md', `${HEAD}| M0-1 | 기능 | 일 | src/ | 없음 | 기준 | ⏳ 진행 중 |\n| M0-3 | 기능 | 일 | src/ | 없음 | 기준 | ⏳ 진행 중 |\n| M0-2 | 마지막 리뷰 | 리뷰 | - | 없음 | 기준 | ⏳ 진행 중 |\n`)
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M0', step: 'M0-1', closed: [], gates: { scene_checked: {} } }))
+    put(r, '.rail/log.jsonl', '')
+    for (const s of Object.keys(roles)) put(r, `.orchestration/${s}-spec.md`, `# ${s} 일\n`)
+    put(r, '.orchestration/M0-3-spec.md', '# M0-3 일\n- 코드 지도: "`CLAUDE.md` 의 코드 지도를 먼저 읽고, 다른 구조는 보고에 적어라."\n')
+    put(r, 'fake/orca.mjs', `const a = process.argv.slice(2); const say = (o) => process.stdout.write(JSON.stringify(o))
+if (a[0] === 'terminal' && a[1] === 'list') say({ ok: true, result: { terminals: [], visualLayouts: [] } })
+else if (a[0] === 'terminal' && a[1] === 'create') say({ ok: true, result: { terminal: { handle: 'term_' + Date.now() + Math.random() } } })
+else if (a[1] === 'worker-start') say({ ok: true, result: { dispatchId: 'ctx_' + Date.now() } })
+else if (a[1] === 'worker-show') say({ ok: true, result: { state: 'succeeded' } })
+else say({ ok: true, result: {} })
+`)
+    const env = { ORCA_CLI_COMMAND: path.join(r, 'fake/orca.mjs'), ORCA_TERMINAL_HANDLE: 'term_leader' }
+    const spec = (s) => readFileSync(path.join(r, `.orchestration/${s}-spec.md`), 'utf8')
+    const MAP = /## 코드 지도 \(레일이 붙임\)/g
+    for (const [s, role] of Object.entries(roles)) {
+      ok(run(r, ['worker', 'start', s, '--agent', 'claude', '--role', role], env))
+      ok(run(r, ['worker', 'done', s, '--force'], env))
+    }
+    assert.match(spec('M0-1'), /\n## 코드 지도 \(레일이 붙임\)\n- `CLAUDE\.md` 의 코드 지도를 먼저 읽는다\. 지도와 다른 구조\(새 폴더·모듈, 다른 자료 길\)를 만들었거나, 잠긴 시험 때문에 옛 함수·옛 길을 지우지 못하고 남겼으면 worker_done 보고에 적는다\.\n- 같은 일을 하는 길이 둘 이상이면\(규칙 파일 `\.claude\/rules` 에 적혀 있다\) 둘 다 확인한다\.\n/)
+    assert.match(spec('M0-1-fix'), MAP)
+    for (const s of ['M0-1-check', 'M0-2', 'M0-rehearsal']) assert.doesNotMatch(spec(s), MAP, `${roles[s]} 에는 붙지 않는다`)
+    assert.doesNotMatch(spec('M0-3'), MAP, '리더가 이미 적은 명세에는 붙이지 않는다')
+    ok(run(r, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'feature'], env))
+    assert.equal(spec('M0-1').match(MAP).length, 1, '같은 명세로 다시 띄워도 한 번만')
   })
 })

@@ -236,7 +236,7 @@ describe('기본(shared)과 켜고 끄기', () => {
     assert.ok(!existsSync(path.join(r.base, 'wts')))
     const create = r.calls().find((c) => c[0] === 'terminal' && c[1] === 'create')
     assert.match(create[create.indexOf('--command') + 1], /^claude --model opus /)
-    assert.doesNotMatch(readFileSync(path.join(r.root, '.orchestration/M0-1-spec.md'), 'utf8'), /레일이 붙임/)
+    assert.doesNotMatch(readFileSync(path.join(r.root, '.orchestration/M0-1-spec.md'), 'utf8'), /작업 폴더와 커밋/)
     assert.equal(events(r.root).find((e) => e.event === 'worker_start').worktree, undefined)
     assert.match(run(r, ['policy']).out, /작업 폴더\(isolation\): shared/)
   })

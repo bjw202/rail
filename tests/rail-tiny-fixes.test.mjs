@@ -168,10 +168,10 @@ describe('④ 스킬에만 있던 장치를 다음 할 일로', () => {
     put(root, 'CLAUDE.md', '# 메모\n- 무엇: 인사 도구\n- 실행 `node src/cli.mjs <이름>`\n\n## 코드 지도\n<M0 을 닫을 때>\n')
     assert.doesNotMatch(status(root).next, /빈칸/)
   })
-  test('닫기 안내는 코드 지도가 틀 문구면 만들라고, 있으면 고치라고 한다', () => {
+  test('닫기 안내는 코드 지도가 틀 문구면 만들라고, 있으면 덧붙이지 않고 영역별로 다시 쓰라고 한다', () => {
     const at = (claude) => repo({ stage: 'check', claude, rows: [`| M0-1 | 기능 | a | src/a.mjs | 없음 | 기준 | ${DONE} |`], gates: { scene_checked: { M0: { result: 'pass', note: '봤다' } } } })
     assert.match(status(at('## 코드 지도\n<M0 을 닫을 때 만든 코드>\n')).next, /CLAUDE\.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 만든다/)
-    assert.match(status(at('## 코드 지도\n- src/cli.mjs: 인자 읽기\n')).next, /CLAUDE\.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 고친다/)
+    assert.match(status(at('## 코드 지도\n- src/cli.mjs: 인자 읽기\n')).next, /CLAUDE\.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 덧붙이지 않고 영역별로 다시 쓴다\(영역마다 맡은 일 한 줄과 상세 파일 \.claude\/rules\/<영역>\.md/)
   })
   test('표 승인 질문은 기획서의 걸리는 시험 파일이 그 줄의 고쳐도 되는 파일 안이면 시험 고치기 허락을 묶는다', () => {
     const plan = planDoc().replace('- 자동 확인: node --test\n', '- 자동 확인: node --test\n- 걸리는 시험: tests/greet.test.mjs — 기대값 끝에 ! 가 붙음\n- 걸리는 시험: `tests/cli.test.mjs` — 출력 끝 !\n')
