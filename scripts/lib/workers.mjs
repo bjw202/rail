@@ -167,9 +167,11 @@ export function workerStart(steps, flags, usage) {
     }
     if (wt && !read(p.spec).includes('## 작업 폴더와 커밋'))
       fs.appendFileSync(p.spec, `\n\n## 작업 폴더와 커밋 (레일이 붙임, 앞의 "커밋하지 마라"보다 우선)\n- 이 일은 git worktree ${wt.worktree} (브랜치 ${wt.branch}) 에서 한다. main 작업 폴더는 고치지 마라.\n- 끝나면 이 step 의 파일만 git add 해서 이 브랜치에 커밋하라(conventional commits). 푸시·합치기는 하지 마라. 커밋 안 된 변경이 남으면 리더가 합치지 못한다.\n`)
-    // 만드는 역할(feature·fix)에는 코드 지도 절을 붙인다. 리더가 같은 말을 이미 적었으면 붙이지 않는다.
+    // 만드는 역할(feature·fix)에는 코드 지도 절과 시험 절을 붙인다. 두 절은 따로 본다: 리더가 같은 말을 이미 적었거나 전에 붙였으면 그 절만 건너뛴다.
     if (MAKER_ROLES.includes(role) && !read(p.spec).includes('코드 지도를 먼저 읽'))
       fs.appendFileSync(p.spec, `\n\n## 코드 지도 (레일이 붙임)\n- \`CLAUDE.md\` 의 코드 지도를 먼저 읽는다. 지도와 다른 구조(새 폴더·모듈, 다른 자료 길)를 만들었거나, 잠긴 시험 때문에 옛 함수·옛 길을 지우지 못하고 남겼으면 worker_done 보고에 적는다.\n- 같은 일을 하는 길이 둘 이상이면(규칙 파일 \`.claude/rules\` 에 적혀 있다) 둘 다 확인한다.\n`)
+    if (MAKER_ROLES.includes(role) && !read(p.spec).includes('## 시험 (레일이 붙임)'))
+      fs.appendFileSync(p.spec, `\n\n## 시험 (레일이 붙임)\n- 시험을 쓰기 전에 묻는다. 약속(장면·완료 기준)을 그대로 지킨 변경인데도 이 시험이 깨질 수 있는가? 그렇다면 약속보다 많이 못박은 것이니 덜어 낸다.\n- 정확한 값이나 형식까지 약속했다면 그대로 적는다. 다만 정답은 고칠 코드에서 베끼지 않고 기획서·손계산·상대가 준 예제에서 가져온다.\n- 이번에 막으려는 잘못을 이미 있는 시험이 잡으면 더 쓰지 않고, 놓치는 경우만 새로 쓴다.\n`)
     const undo = () => wt && withLock(() => removeWorktree({ step: p.step, branch: wt.branch, path: wt.worktree }))
     const g = p.grant?.at ? p.grant : null
     if (p.grant?.refused) out(`[시험 고치기] ${p.step}: ${p.grant.refused}`)

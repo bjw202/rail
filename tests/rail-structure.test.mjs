@@ -283,5 +283,12 @@ else say({ ok: true, result: {} })
     assert.doesNotMatch(spec('M0-3'), MAP, '리더가 이미 적은 명세에는 붙이지 않는다')
     ok(run(r, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'feature'], env))
     assert.equal(spec('M0-1').match(MAP).length, 1, '같은 명세로 다시 띄워도 한 번만')
+    // 시험 절은 코드 지도 절과 따로 본다.
+    const TEST = /## 시험 \(레일이 붙임\)/
+    assert.match(spec('M0-1'), /\n## 시험 \(레일이 붙임\)\n- 시험을 쓰기 전에 묻는다\. 약속\(장면·완료 기준\)을 그대로 지킨 변경인데도 이 시험이 깨질 수 있는가\? 그렇다면 약속보다 많이 못박은 것이니 덜어 낸다\.\n- 정확한 값이나 형식까지 약속했다면 그대로 적는다\. 다만 정답은 고칠 코드에서 베끼지 않고 기획서·손계산·상대가 준 예제에서 가져온다\.\n- 이번에 막으려는 잘못을 이미 있는 시험이 잡으면 더 쓰지 않고, 놓치는 경우만 새로 쓴다\.\n/, '(가) 보통 지시서에 두 절이 모두 붙는다')
+    assert.match(spec('M0-1-fix'), TEST)
+    assert.match(spec('M0-3'), TEST, '(나) 코드 지도 문구가 이미 있는 지시서에도 시험 절은 붙는다')
+    assert.equal(spec('M0-1').split('## 시험 (레일이 붙임)').length - 1, 1, '(다) 같은 명세로 다시 띄워도 한 번만')
+    for (const s of ['M0-1-check', 'M0-2', 'M0-rehearsal']) assert.doesNotMatch(spec(s), TEST, `(라) ${roles[s]} 에는 붙지 않는다`)
   })
 })
