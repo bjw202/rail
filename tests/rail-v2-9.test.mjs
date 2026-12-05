@@ -193,7 +193,13 @@ describe('① 기능 단위: 기능 작업자 뒤 확인 step', () => {
   test('새 표를 만들 때의 안내는 기능 목록이 기본이다', () => {
     const root = repo()
     rmSync(path.join(root, 'docs/plan/M0.md'))
-    assert.match(status(root).next, /기본은 기능 목록: 줄 하나가 사용자가 알아볼 기능 하나\(맡는 쪽 "기능"/)
+    const n = status(root).next
+    assert.match(n, /기본은 기능 목록: 줄 하나가 사용자가 알아볼 기능\(맡는 쪽 "기능"/)
+    // 묶기·연결 파일·시험 지침은 옛 "기능 하나"·"파일 칸은 겹치지 않게" 를 바꿔 쓴 것이다(부딪히는 말이 남지 않게).
+    assert.match(n, /같은 장면의 작은 변화는 한 번에 확인하고 고칠 수 있으면 한 줄로 묶고, 실패했을 때 따로 다시 볼 동작은 나눈다/)
+    assert.match(n, /뒤에서도 고칠 파일은 양쪽 줄에 그대로 적고 뒷줄의 기다리는 step 에 앞줄을 적는다/)
+    assert.match(n, /무거운 전체 화면 시험은 기능 줄에 넣지 않고 마지막 리뷰 줄의 완료 기준에 적어/)
+    assert.doesNotMatch(n, /기능 하나|겹치지 않게/)
   })
 
   test('확인 작업자의 재현 시험 폴더(.rail/check/<step>/)는 node --test 가 저절로 돌리지 않는다', () => {
