@@ -2,7 +2,8 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { WIN, lastLines } from './core.mjs'
+import { loadConfig } from './config.mjs'
+import { WIN, lastLines, strList } from './core.mjs'
 
 // Windows 에서 경로·확장자 없는 이름('orca')이 실제로 어느 파일인지 찾는다: PATH 폴더마다 PATHEXT 순서로 처음 잡히는 것(cmd 가 찾는 순서). 없으면 null.
 export function resolveWin(bin, PATH = process.env.PATH ?? '', PATHEXT = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD', exists = fs.existsSync) {
@@ -45,6 +46,17 @@ export const SETTLED = new Set(['succeeded', 'failed', 'cancelled', 'canceled', 
 // worker-show 결과가 끝난 일인가.
 export const isSettled = (show) => Boolean(show?.ok && (show.json?.result?.stage === 'settled' || SETTLED.has(show.json?.result?.state)))
 
+// 작업자인 리더의 사람 질문을 Orca 의 정식 기다림으로도 올린다(조정자에게 가고 답은 우편으로 온다). 레일 기록은 그 전에 남았다.
+// 작업자인가: 이 창(ORCA_TERMINAL_HANDLE)이 worker-list 의 끝나지 않은 작업자 창이면. 창 변수가 없거나 알아내지 못하면 부르지 않는다.
+// 끝 한 줄: coordinatorMay 의 start(step 표 시작 승인)·test-edit(잠긴 시험 고치기 허락)만 조정자가 답해도 된다. 그 밖은 늘 주인 판단이다.
+export function askOrca(q, kind, options, h = process.env.ORCA_TERMINAL_HANDLE) {
+  const list = h ? orca(['orchestration', 'worker-list', '--terminal-state', 'active', '--json'], 15_000) : null
+  if (!list?.ok || !(list.json?.result?.workers ?? []).some((w) => w?.terminal === h && !SETTLED.has(w.state))) return ''
+  const what = kind === 'approve' && /^이대로 시작할까요/.test(q) ? 'start' : !['scene', 'decide', 'interview'].includes(kind) && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(q) && /\bM\d+-[\w-]+/.test(q) ? 'test-edit' : null
+  const tag = what && (strList(loadConfig().coordinatorMay) ?? []).includes(what) ? '[조정자가 답해도 됩니다]' : '[주인 판단이 필요합니다. 주인의 말을 그대로 전해 주세요]'
+  const r = orca(['orchestration', 'ask', '--question', `${q.replace(/\s*\n\s*/g, ' / ')} ${tag}`, ...(typeof options === 'string' && options.trim() ? ['--options', options] : []), '--json'], 30_000)
+  return r.ok ? '\n[Orca] 조정자에게도 물었습니다. 턴을 끝내라, 답은 Orca 우편으로 온다. 오면 answer "<답 그대로>" 로 남겨라.' : `\n[경고] Orca 에 질문을 올리지 못했습니다(${r.error}). 레일 기록은 남았습니다.`
+}
 // 레일 기록에서는 열린 작업자가 Orca 쪽에서 이미 끝났는가(깨우기 교착 막기).
 // 끝났으면 { how } 를, 아직이거나 알 수 없으면(orca 가 없거나 실패) null 을 준다. null 이면 부르는 쪽은 지금처럼 busy 로 둔다.
 // 알림은 보통 곧바로 리더를 깨우므로, 띄운 지 ASK_AFTER_MIN 분이 지난 작업자만 묻는다(next 마다 orca 를 부르지 않게).

@@ -5,6 +5,7 @@ import { deferredText } from './check.mjs'
 import { autonomyOn } from './config.mjs'
 import { F, fail, now, out, read, unquote } from './core.mjs'
 import { fixLines } from './docs.mjs'
+import { askOrca } from './orca.mjs'
 import { partOff, partSkipped } from './parts.mjs'
 import { staleList, staleText } from './stale.mjs'
 import { appendLog, loadState, readEvents, saveState } from './state.mjs'
@@ -23,7 +24,7 @@ export function sceneExample(st) {
 }
 export function sceneQuestion(st) {
   const rh = st.gates.rehearsed?.[st.milestone]
-  const head = rh ? `리허설 결과(스크린샷 ${rh.total}장, 통과 ${rh.pass}/${rh.total})를 보시고` : '장면 점검표대로 직접 해 보시고'
+  const head = rh ? `리허설 결과(스크린샷 ${rh.total}장, 통과 ${rh.pass}/${rh.total}, 사진 폴더 .rail/rehearsal/${st.milestone}/)를 보시고` : '장면 점검표대로 직접 해 보시고'
   const sl = staleList(st)
   const tail = sl.length ? `\n이번 마일스톤에서 에이전트 판정으로 고친 시험 ${sl.length}건입니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}` : ''
   const acc = accepted(st)
@@ -64,7 +65,7 @@ export function answerScene(st, ask, text, waitSec) {
     st.human_ask = { q, kind: 'scene', at: now(), milestone: st.milestone, follow_up: true, ...(verdict ? { verdict } : {}), ...(seen ? { seen } : {}), ...(ask.stale ? { stale: ask.stale } : {}) }
     saveState(st)
     appendLog('human_ask', st, { q, kind: 'scene', follow_up: true })
-    out(`[다시 묻기] 답에 ${!verdict ? '판정(됨/안 됨)' : '본 것'}이 없습니다. 사람에게 한 번만 더 물으세요:\n${q}`)
+    out(`[다시 묻기] 답에 ${!verdict ? '판정(됨/안 됨)' : '본 것'}이 없습니다. 사람에게 한 번만 더 물으세요:\n${q}${askOrca(q, 'scene')}`)
     return
   }
   st.human_ask = null

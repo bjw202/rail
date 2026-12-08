@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { DECIDED_PLAN, GOOD_PLAN, events, markRehearsed, put, rail, railRepo, state, tmp } from './helpers.mjs'
+import { DECIDED_PLAN, GOOD_PLAN, RAIL, events, markRehearsed, put, rail, railRepo, state, tmp } from './helpers.mjs'
 
 test('빈 상태: status 가 세 줄을 내고 다음 할 일이 기획 인터뷰다', () => {
   const root = tmp()
@@ -116,6 +117,36 @@ test('ask/answer: 질문은 한 번에 하나, 개수 상한 없이 세고 세 �
   const ans = ev.find((e) => e.event === 'human_answer')
   assert.equal(typeof ans.wait_sec, 'number')
   assert.ok(Date.parse(ans.t) > 0)
+})
+
+test('ask: 리더가 Orca 의 끝나지 않은 작업자일 때만 orchestration ask 로도 묻고, 끝에 조정자가 답해도 되는지 한 줄을 설정(coordinatorMay)대로 붙인다', () => {
+  const root = tmp()
+  put(root, '.rail/config.json', JSON.stringify({ coordinatorMay: ['start'] }))
+  const calls = path.join(root, 'calls.jsonl')
+  put(root, 'orca.mjs', `import { appendFileSync } from 'node:fs'
+const a = process.argv.slice(2)
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(a) + '\\n')
+if (a[1] === 'ask' && a.join(' ').includes('막힘')) { process.stdout.write(JSON.stringify({ ok: false, error: 'runtime_unavailable' })); process.exit(1) }
+process.stdout.write(JSON.stringify({ ok: true, result: a[1] === 'worker-list' ? { workers: [{ terminal: 'term_worker', state: 'ready' }, { terminal: 'term_done', state: 'succeeded' }] } : {} }))
+`)
+  const ask = (term, ...args) => {
+    const r = spawnSync(process.execPath, [RAIL, 'ask', ...args], { encoding: 'utf8', env: { ...process.env, RAIL_ROOT: root, ORCA_CLI_COMMAND: path.join(root, 'orca.mjs'), ...(term ? { ORCA_TERMINAL_HANDLE: term } : {}) } })
+    rail(root, 'answer', '네')
+    return r.stdout
+  }
+  const asked = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c[1] === 'ask') : [])
+  for (const term of [null, 'term_human', 'term_done']) assert.doesNotMatch(ask(term, '누가 쓰나요?'), /턴을 끝내라/)
+  assert.equal(asked().length, 0, '작업자가 아니면(창 변수 없음, 목록에 없음, 끝난 작업자) 부르지 않는다')
+  assert.match(ask('term_worker', '이대로 시작할까요? (시작 / 바꿀 것)', '--kind', 'approve', '--options', '시작,바꿀 것'), /턴을 끝내라, 답은 Orca 우편으로 온다/)
+  ask('term_worker', 'M0-1 에서 시험 고치기를 허락할까요? (tests/a.test.mjs:3 과 까닭)', '--kind', 'approve')
+  ask('term_worker', '이 기획서대로 갈까요?', '--kind', 'approve')
+  const [start, edit, plan] = asked()
+  assert.match(start[start.indexOf('--question') + 1], /\[조정자가 답해도 됩니다\]$/)
+  assert.equal(start[start.indexOf('--options') + 1], '시작,바꿀 것')
+  for (const c of [edit, plan]) assert.match(c[c.indexOf('--question') + 1], /\[주인 판단이 필요합니다\. 주인의 말을 그대로 전해 주세요\]$/)
+  assert.ok(!events(root).some((e) => /조정자|주인 판단/.test(e.q ?? '')), '꼬리 한 줄은 레일 기록의 질문에 넣지 않는다')
+  assert.match(ask('term_worker', '막힘 질문?'), /\[경고\] Orca 에 질문을 올리지 못했습니다/)
+  assert.equal(events(root).findLast((e) => e.event === 'human_ask').q, '막힘 질문?', '실패해도 레일 기록은 남는다')
 })
 
 test('log: 임의 사건을 남긴다. request 명령은 없다(사용법 오류 2)', () => {

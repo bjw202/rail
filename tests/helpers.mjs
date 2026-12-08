@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// Orca 작업자 세션에서 시험을 돌려도 진짜 Orca 에 닿지 않게 한다(ask 가 진짜 조정자에게 묻지 않게). Orca 를 보는 시험은 가짜 orca 와 창 변수를 직접 넘긴다.
+for (const k of ['ORCA_TERMINAL_HANDLE', 'ORCA_AGENT_SESSION_ID', 'ORCA_CLI_COMMAND']) delete process.env[k]
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const RAIL = path.resolve(HERE, '../scripts/rail.mjs')
 // 작업자 명령의 셸 문법은 플랫폼마다 다르다(workers.mjs agentCommand). 시험은 지금 플랫폼의 꼴을 기대한다.

@@ -75,7 +75,7 @@ describe('① 중간 마일스톤 기획', () => {
 })
 
 // 가짜 Orca: 부른 인자를 calls.jsonl 에 남긴다. split 이 시간 초과로 실패하고(retry 도), terminal list 에 그 사이 생긴 창이 보인다.
-function fakeOrca(root, { split = 'timeout', create = 'ok', wait = {}, orphan = { handle: 'term_orphan', leafId: 'leafX' } } = {}) {
+function fakeOrca(root, { split = 'timeout', create = 'ok', wait = {}, orphan = { handle: 'term_orphan', leafId: 'leafX' }, agentStart = 'ok' } = {}) {
   const f = path.join(root, 'fake-orca.mjs')
   put(root, 'fake-orca.mjs', `#!/usr/bin/env node
 import { appendFileSync } from 'node:fs'
@@ -89,15 +89,18 @@ else if (x === 'terminal' && y === 'split') ${split === 'timeout' ? "{ say({ ok:
 else if (x === 'terminal' && y === 'create') ${create === 'ok' ? "say({ ok: true, result: { terminal: { handle: 'term_new1' } } })" : "{ say({ ok: false, error: { message: 'create refused' } }); process.exit(1) }"}
 else if (x === 'terminal' && y === 'wait') say({ ok: true, result: { handle: a[a.indexOf('--terminal') + 1], condition: 'tui-idle', satisfied: true, status: 'running', ...${JSON.stringify(wait)} } })
 else if (x === 'terminal') say({ ok: true, result: {} })
+else if (y === 'worker-start' && a.includes('--agent')) ${agentStart === 'ok' ? "say({ ok: true, result: { dispatchId: 'ctx_agent1', terminal: 'term_agent1' } })" : "{ say({ ok: false, error: { message: 'agent start refused' } }); process.exit(1) }"}
 else if (y === 'worker-start') say({ ok: true, result: { dispatchId: 'ctx_' + a[a.indexOf('--terminal') + 1].slice(5) } })
+else if (y === 'worker-show') say({ ok: true, result: { state: 'succeeded', stage: 'settled' } })
+else if (y === 'worker-read' || y === 'worker-release') say({ ok: true, result: {} })
 else process.exit(2)
 `)
   spawnSync('chmod', ['+x', f])
   const calls = () => (existsSync(path.join(root, 'calls.jsonl')) ? readFileSync(path.join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [])
   return { env: { ORCA_CLI_COMMAND: f, ORCA_TERMINAL_HANDLE: 'term_leader' }, calls }
 }
-const workerRepo = (config) => {
-  const root = repo({ config, rows: ['| M0-1 | 기능 | 목록 보기 | src/a.mjs | 없음 | 기준 | ⏳ 진행 중 |'] })
+const workerRepo = (config, log = []) => {
+  const root = repo({ config, log, rows: ['| M0-1 | 기능 | 목록 보기 | src/a.mjs | 없음 | 기준 | ⏳ 진행 중 |'] })
   put(root, '.orchestration/M0-1-spec.md', '# M0-1 목록 보기\n\n할 일\n')
   return root
 }
@@ -138,21 +141,47 @@ describe('② 창 나누기 실패', () => {
 })
 
 describe('③ 폴더 믿음 화면', () => {
-  test('tui-idle 결과가 trust-workspace 로 막히면 일을 맡기지 않고 실패로 적는다. 자율이 아니면 창을 남겨 주인이 고르게 한다', () => {
+  const TRUST = { split: 'ok', wait: { satisfied: false, blockedReason: 'agent-trust-workspace' } }
+  const agentStarts = (calls) => calls().filter((c) => c[1] === 'worker-start' && c.includes('--agent'))
+  // 시험 고치기 허락이 붙은 작업자(사람이 M0-1 의 시험 고치기를 허락함).
+  const GRANT = [line('human_answer', 'M0', { q: 'M0-1 에서 시험 고치기를 허락할까요? (tests/a.test.mjs:3 과 까닭)', kind: 'approve', text: '네' })]
+  test('tui-idle 결과가 trust-workspace 로 막히면 그 창을 닫고 Orca 방식으로 한 번 다시 띄우고, worker done 은 창 없이 그 일을 놓아 준다', () => {
     const root = workerRepo()
-    const o = fakeOrca(root, { split: 'ok', wait: { satisfied: false, blockedReason: 'agent-trust-workspace' } })
+    const o = fakeOrca(root, TRUST)
+    ok(start(root, o.env))
+    assert.deepEqual(closedTerms(o.calls), ['term_split1'])
+    const a = agentStarts(o.calls)
+    assert.equal(a.length, 1)
+    const arg = (k) => a[0][a[0].indexOf(k) + 1]
+    assert.deepEqual([arg('--agent'), arg('--model'), arg('--worktree'), arg('--task-title')], ['claude', 'opus', 'current', 'M0-1 목록 보기'])
+    assert.ok(arg('--spec-file').endsWith('M0-1-spec.md'))
+    const w = events(root).findLast((e) => e.event === 'worker_start')
+    assert.deepEqual([w.via, w.dispatch], ['orca-agent', 'ctx_agent1'])
+    ok(run(root, ['worker', 'done', 'M0-1'], o.env))
+    assert.ok(o.calls().some((c) => c[1] === 'worker-release' && c.includes('ctx_agent1')))
+    assert.ok(events(root).some((e) => e.event === 'worker_closed' && e.step === 'M0-1' && !e.close_error))
+  })
+  test('Orca 방식 다시 띄우기도 실패하면 실패로 적고 다시 띄우지 않는다', () => {
+    const root = workerRepo()
+    const o = fakeOrca(root, { ...TRUST, agentStart: 'fail' })
+    assert.equal(start(root, o.env).code, 1)
+    assert.equal(agentStarts(o.calls).length, 1)
+    const f = events(root).findLast((e) => e.event === 'worker_start_failed')
+    assert.deepEqual([f.stage_failed, f.relaunch_error], ['trust', 'agent start refused'])
+  })
+  test('시험 고치기 허락이 붙은 작업자는 다시 띄우지 않고 실패로 적는다. 자율이 아니면 창을 남겨 주인이 고르게 한다', () => {
+    const root = workerRepo(undefined, GRANT)
+    const o = fakeOrca(root, TRUST)
     const r = start(root, o.env)
     assert.equal(r.code, 1)
-    assert.match(r.out, /\[작업자 실패\] M0-1: 작업자 창 term_split1 이 "이 폴더를 믿습니까\?" 화면에 멈췄습니다 \(Orca: agent-trust-workspace\)\. 레일은 믿음을 대신 고르지 않습니다\. 주인이 그 창에서 믿음을 고른 뒤 창을 닫고\(orca terminal close --terminal term_split1\) 다시 worker start 하거나, 주인이 리더 Claude 를 그 폴더\(.*\)에서 한 번 열어 믿게 한 뒤/)
+    assert.match(r.out, /허락이 붙은 작업자라 Orca 방식으로 못 띄웁니다/)
     assert.ok(!o.calls().some((c) => c[1] === 'worker-start'), '일을 맡기지 않는다')
     assert.ok(!o.calls().some((c) => c[1] === 'send'), '믿음을 대신 누르지 않는다')
     assert.deepEqual(closedTerms(o.calls), [])
-    const f = events(root).findLast((e) => e.event === 'worker_start_failed')
-    assert.deepEqual([f.stage_failed, f.error, f.pane_closed], ['trust', 'agent-trust-workspace', false])
     assert.ok(!events(root).some((e) => e.event === 'worker_start'))
   })
-  test('자율 모드면 기다릴 사람이 없으니 그 창을 닫는다', () => {
-    const root = workerRepo({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } })
+  test('허락 붙은 작업자라도 자율 모드면 기다릴 사람이 없으니 그 창을 닫는다', () => {
+    const root = workerRepo({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } }, GRANT)
     const o = fakeOrca(root, { split: 'ok', wait: { satisfied: false, blockedReason: 'codex-trust-workspace' } })
     const r = start(root, o.env)
     assert.equal(r.code, 1)

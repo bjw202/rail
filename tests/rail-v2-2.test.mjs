@@ -99,7 +99,7 @@ describe('장면 질문과 답 (2.1판)', () => {
     const r = rail(root, 'ask', '--scene', '--replace')
     ok(r)
     const q = state(root).human_ask.q
-    assert.match(q, /스크린샷 2장, 통과 2\/2/)
+    assert.match(q, /스크린샷 2장, 통과 2\/2, 사진 폴더 \.rail\/rehearsal\/M0\//)
     assert.match(q, /답 예: "됨\. 본 것: 11-23 합계 \$150\.33 그대로"/)
     assert.equal(state(root).human_ask.kind, 'scene')
     assert.ok(events(root).some((e) => e.event === 'ask_replaced' && e.new === q))

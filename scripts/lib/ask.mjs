@@ -1,5 +1,6 @@
 // 사람에게 묻고 답을 받는 명령: ask, answer.
 import { fail, now, out } from './core.mjs'
+import { askOrca } from './orca.mjs'
 import { readPlan } from './plan.mjs'
 import { accepted, answerScene, sceneProblems, sceneQuestion } from './scene.mjs'
 import { staleList } from './stale.mjs'
@@ -7,7 +8,7 @@ import { appendLog, loadState, saveState } from './state.mjs'
 
 // ask: 사람에게 묻는 질문 하나를 기록한다. 한 번에 하나다.
 // --replace: 열린 질문을 닫고 새 질문을 연다(판이 바뀌어 문구가 달라졌을 때 등). ask_replaced 로 남기고 사람 답으로 세지 않는다.
-// --scene: 장면 질문을 이 판이 정한 문구로 만든다(리허설 숫자와 답 예시가 든다).
+// --scene: 장면 질문을 이 판이 정한 문구로 만든다(리허설 숫자와 답 예시가 든다). --options: 리더가 Orca 작업자일 때 Orca 질문에 붙일 보기(쉼표로 가름).
 export function cmdAsk({ pos, flags }) {
   const st = loadState()
   const scene = flags.scene === true
@@ -18,7 +19,7 @@ export function cmdAsk({ pos, flags }) {
     if (st.gates.scene_checked[st.milestone] && !accepted(st)) fail(`${st.milestone} 의 판정이 이미 적혀 있습니다. 다시 묻는 것은 안 됨 뒤 주인이 고치지 않기로 한 결정 답(--kind decide)이 있을 때뿐입니다. 고치면 reopen.`)
   }
   const q = scene ? sceneQuestion(st) : pos[0]
-  if (!q) fail('사용법: ask "<질문>" [--kind interview|approve|decide] [--replace [--why "<까닭>"]] | ask --scene [--replace]', 2)
+  if (!q) fail('사용법: ask "<질문>" [--kind interview|approve|decide] [--options "<보기,보기>"] [--replace [--why "<까닭>"]] | ask --scene [--replace]', 2)
   const old = st.human_ask
   if (old && flags.replace !== true)
     fail(`앞 질문에 아직 답이 없습니다: "${old.q}"\n한 번에 질문은 하나입니다. 먼저 answer 로 답을 기록하세요. 질문을 바꿔 물으려면 ask --replace "<새 질문>" (장면 질문은 ask --scene --replace).`)
@@ -32,7 +33,7 @@ export function cmdAsk({ pos, flags }) {
   saveState(st)
   if (old) appendLog('ask_replaced', st, { old: old.q, new: q, why: typeof flags.why === 'string' ? flags.why : null, kind, old_kind: old.kind })
   else appendLog('human_ask', st, { q, kind, n: kind === 'interview' ? st.interview.asked : undefined })
-  out(`[${old ? '질문 바꿈' : '질문'}${kind === 'interview' ? ` ${st.interview.asked}${st.interview.asked % 3 ? '' : ' · 이 답을 받으면 지금까지를 되짚어 보인다'}` : ''}] ${q}`)
+  out(`[${old ? '질문 바꿈' : '질문'}${kind === 'interview' ? ` ${st.interview.asked}${st.interview.asked % 3 ? '' : ' · 이 답을 받으면 지금까지를 되짚어 보인다'}` : ''}] ${q}${askOrca(q, kind, flags.options)}`)
 }
 
 export function cmdAnswer({ pos }) {
