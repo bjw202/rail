@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 레일을 레포 하나에 설치·업데이트한다: node scripts/install.mjs [대상 레포], 또는 npm link 뒤 그 레포 폴더에서 rail-install. 대상을 안 주면 지금 폴더. Node 내장 모듈만 쓰고 셸 명령을 부르지 않는다(macOS·Windows 같은 명령).
-// 레일 파일(.rail/bin, .rail/hooks, .claude/skills/rail*)은 늘 새로 쓰고, 시작 틀은 없을 때만 만든다. 상태·기록·기획서는 건드리지 않는다.
+// 레일 파일(.rail/bin, .rail/hooks, .claude/skills/rail*)은 늘 새로 쓰되 레포가 덧붙인 줄은 알리고 .rail/install-removed.md 에 남기며, 시작 틀은 없을 때만 만든다. 상태·기록·기획서는 건드리지 않는다.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -78,6 +78,10 @@ function busy(T) {
   const n = openWorkers(st, readEvents(path.join(T, '.rail/log.jsonl'))).length
   return n ? `작업자 ${n}명이 도는 중입니다. 끝난 뒤 다시 치세요.` : null
 }
+// 레포가 레일 파일에 덧붙인 줄: 지금 파일에 있고 새 판에도 지난 설치 판의 원본(base)에도 없는 줄. base 를 모르면(null) 새 판에 없는 줄. 줄바꿈(CRLF)·줄 끝 빈칸·빈 줄은 보지 않는다.
+const lines = (s) => s.replace(/\r\n/g, '\n').split('\n').map((l) => l.trimEnd()).filter(Boolean)
+export const addedLines = (now, next, base, known = new Set([...lines(next), ...lines(base ?? '')])) => [...new Set(lines(now))].filter((l) => !known.has(l))
+export const BACKUP = '.rail/install-removed.md'
 export const COMMIT_HINT = '레일 업데이트는 따로 커밋하세요: git add .rail .claude docs/RAIL.md CLAUDE.md .gitignore 를 한 뒤 git commit -m "rail 업데이트"'
 
 // force: 진행 중 검사(busy)를 건너뛴다. 사람이 알고 밀어붙일 때만.
@@ -112,14 +116,27 @@ export function install(target, { force = false } = {}) {
     fs.writeFileSync(f, body)
     changed.push(`${old ? '바꿈' : '새로'} ${rel}`)
   }
-  const { own, seed } = plan()
-  for (const [src, rel] of own) write(rel, fs.readFileSync(src))
-  for (const [src, rel] of seed) if (!fs.existsSync(path.join(T, rel))) write(rel, fs.readFileSync(src))
-  // 지난 설치에 있었는데 이번 레일에 없는 파일은 지운다.
   let prev = {}
   try {
     prev = JSON.parse(fs.readFileSync(path.join(T, '.rail/installed.json'), 'utf8'))
   } catch {}
+  const git = (...a) => spawnSync('git', a, { cwd: SRC, encoding: 'utf8' })
+  const commit = git('rev-parse', '--short', 'HEAD').stdout?.trim() || null
+  // 덮어쓰기 전에 레포가 덧붙인 줄을 찾는다. 지난 설치 판의 원본과 견주고, 그 원본을 못 읽으면 새 판과만 견주되 코드(.mjs)는 판마다 바뀐 줄이 쏟아지므로 보지 않는다.
+  const { own, seed } = plan()
+  const removed = []
+  for (const [src, rel] of own) {
+    const [f, body] = [path.join(T, rel), fs.readFileSync(src)]
+    if (fs.existsSync(f) && !fs.readFileSync(f).equals(body)) {
+      const b = prev.commit && git('show', `${prev.commit}:${path.relative(SRC, src).split(path.sep).join('/')}`)
+      const lost = b?.status === 0 || !rel.endsWith('.mjs') ? addedLines(fs.readFileSync(f, 'utf8'), body.toString(), b?.status === 0 ? b.stdout : null) : []
+      if (lost.length) removed.push({ rel, lines: lost })
+    }
+    write(rel, body)
+  }
+  if (removed.length) fs.appendFileSync(path.join(T, BACKUP), `\n## ${new Date().toISOString()} 레일 ${commit ?? '(커밋 모름)'} 설치가 지운 줄\n${removed.map((r) => `\n### ${r.rel}\n${r.lines.join('\n')}\n`).join('')}`), changed.push(`남김 ${BACKUP}`)
+  for (const [src, rel] of seed) if (!fs.existsSync(path.join(T, rel))) write(rel, fs.readFileSync(src))
+  // 지난 설치에 있었는데 이번 레일에 없는 파일은 지운다.
   const now = own.map(([, rel]) => rel)
   for (const rel of (prev.files ?? []).filter((r) => !now.includes(r) && fs.existsSync(path.join(T, r)))) fs.rmSync(path.join(T, rel)), changed.push(`지움 ${rel}`)
   const gi = path.join(T, '.gitignore')
@@ -127,11 +144,9 @@ export function install(target, { force = false } = {}) {
   const add = fs.readFileSync(path.join(SRC, 'templates/.gitignore'), 'utf8').replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() && !have.split('\n').includes(l))
   if (add.length) write('.gitignore', `${have}${have && !have.endsWith('\n') ? '\n' : ''}${add.join('\n')}\n`)
   write('.claude/settings.json', JSON.stringify(settings, null, 2) + '\n')
-  const git = (...a) => spawnSync('git', a, { cwd: SRC, encoding: 'utf8' })
-  const commit = git('rev-parse', '--short', 'HEAD').stdout?.trim() || null
   const dirty = commit ? Boolean(git('status', '--porcelain').stdout?.trim()) : null
   if (changed.length || prev.commit !== commit || prev.dirty !== dirty) write('.rail/installed.json', JSON.stringify({ commit, dirty, at: new Date().toISOString(), files: now }, null, 2) + '\n')
-  return { target: T, changed, commit, dirty }
+  return { target: T, changed, commit, dirty, removed }
 }
 
 // 직접 실행됐나: npm link 의 심볼릭 링크나 Windows .cmd 껍데기로 부르면 argv[1] 이 링크 경로라, 양쪽을 실제 경로로 풀어(real) 비교한다.
@@ -141,6 +156,7 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
     const r = install(args.find((a) => a !== '--force') ?? process.cwd(), { force: args.includes('--force') })
     process.stdout.write(`[레일 설치] ${r.target} — 레일 ${r.commit ?? '(커밋 모름)'}${r.dirty ? ' (커밋 안 된 변경 있음)' : ''}\n${r.changed.length ? r.changed.map((c) => `  ${c}`).join('\n') : '  바뀐 파일 없음'}\n`)
     if (process.platform === 'win32' && !hasGitBash()) process.stdout.write(GIT_BASH_WARNING)
+    if (r.removed.length) process.stdout.write(`[알림] 이 레포가 레일 파일에 덧붙인 줄을 새 판으로 덮어 지웠습니다(${BACKUP} 에 남김). 계속 쓸 줄은 레일이 덮어쓰지 않는 CLAUDE.md 의 "이 레포에서 배운 규칙" 절(파일별 규칙이면 .claude/rules/)로 옮기세요.\n${r.removed.map((x) => `  ${x.rel}\n${x.lines.map((l) => `    ${l}`).join('\n')}`).join('\n')}\n`)
     if (r.changed.length) process.stdout.write(`${COMMIT_HINT}\n`)
     const gone = (what) => `${what} 읽지 않으니 지워도 됩니다`
     for (const [re, what] of [[/"budget"\s*:/, gone('예산 규칙(autonomy.budget)은 빠졌습니다. 그 칸은')], [/"(?:codexRoles|workerModels)"\s*:\s*[[{][^\]}]*"(?:test|impl|review)"/, gone('옛 역할(test·impl·review)은 빠졌습니다. codexRoles·workerModels 의 그 이름은')], [/"insurance"\s*:\s*\[(?![^\]]*stop:same_failure)/, '보험 기본값에 stop:same_failure(같은 실패 반복 차단기)가 더해졌습니다. config 의 insurance 에도 더하면 빼기 후보에 오르지 않습니다'], [/"insurance"\s*:\s*\[(?![^\]]*stop:human)/, '보험 기본값에 stop:human(질문이 열린 동안 사람 답 없이 넘어가지 않게 하는 멈춤)이 더해졌습니다. config 의 insurance 에도 더하면 빼기 후보에 오르지 않고 끌 수 없습니다']]) if (re.test(fs.readFileSync(path.join(r.target, '.rail/config.json'), 'utf8'))) process.stdout.write(`[알림] 이 판에서 ${what}.\n`)

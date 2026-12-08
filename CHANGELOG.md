@@ -1,7 +1,7 @@
 # 레일 바뀐 기록
 
 맨 위가 가장 새 판입니다. 판마다 날짜, 커밋, 무엇이 바뀌었나, 왜, 이미 설치한 레포에 미치는 영향을 적습니다.
-이미 설치한 레포에 새 판을 넣으려면 그 레포에서 `node <레일 저장소>/scripts/install.mjs` 를 다시 칩니다. 레일 파일(`.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `.rail/plan/template.md` 같은 틀, `docs/RAIL.md`)은 새로 쓰이고, `.rail/config.json`·`CLAUDE.md`·기획서·기록은 그대로 둡니다. 그래서 설정을 켜야 하는 변경은 손으로 적어야 합니다.
+이미 설치한 레포에 새 판을 넣으려면 그 레포에서 `node <레일 저장소>/scripts/install.mjs` 를 다시 칩니다. 레일 파일(`.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `.rail/plan/template.md` 같은 틀, `docs/RAIL.md`)은 새로 쓰이고(레포가 덧붙인 줄은 설치 출력에 보이고 `.rail/install-removed.md` 에 남습니다), `.rail/config.json`·`CLAUDE.md`·기획서·기록은 그대로 둡니다. 그래서 설정을 켜야 하는 변경은 손으로 적어야 합니다.
 
 ## 2026-12-08 · 1b3f534, fa16b9c — Codex 작업자의 모델과 생각 깊이
 

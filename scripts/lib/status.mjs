@@ -70,7 +70,7 @@ export function startQ(rows, rm) {
 // 이미 있는 제품에 더할 때의 기획 차례. 모든 마일스톤을 닫은 뒤와, 다음 마일스톤 장면이 아직 자리표시일 때 함께 쓴다.
 const replanHint = (what) => `${what}: 기획서의 관련 장면·결정(다시 볼 조건)·깨진 가정·"## 나중에"·확인·리뷰 기록(.rail/check/*.json, .rail/review/*.json)의 nice 를 읽고, 그 기능이 닿는 지금 코드와 시험을 확인한다. 지금 되는 것과 바뀔 것을 짧게 보여 주고 같은 기획서를 지금 사실로 고친다(장면 채우기, 맨 위 네 줄·화면 다시 쓰기, 지도 줄, 바뀐 옛 결정은 "결정: 바뀜 (→ D-xx)"). 그 뒤 ${approveHint('PLAN.md', '이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)', '고친 줄을')}`
 export const SCENE_PREP = (m) =>
-  `점검표 .rail/rehearsal/${m}/checklist.md 를 쓰고(0번은 "지금 화면이 오늘 빌드인가") 명세 .orchestration/${m}-rehearsal-spec.md 로 worker start ${m}-rehearsal --agent claude --role rehearsal. 리허설 작업자는 항목마다 .rail/rehearsal/${m}/<번호>.png 와 result.json({"items":[{"id":"0","check":"<항목>","result":"pass|fail","saw":"<본 숫자 한 줄>","shot":"0.png"}]})을 쓰고 rehearsal-record ${m}`
+  `점검표 .rail/rehearsal/${m}/checklist.md 를 쓰고(0번은 "지금 화면이 오늘 빌드인가") 명세 .orchestration/${m}-rehearsal-spec.md 로 worker start ${m}-rehearsal --agent claude --role rehearsal. 리허설 작업자는 항목마다 .rail/rehearsal/${m}/<번호>.png(제품 창이나 그 화면 영역만, 화면 전체 아님)와 result.json({"items":[{"id":"0","check":"<항목>","result":"pass|fail","saw":"<본 숫자 한 줄>","shot":"0.png"}]})을 쓰고 rehearsal-record ${m}`
 
 // reopen 뒤 고칠 줄을 아직 시작하지 않았으면 그 까닭(스스로 고치기면 리허설 실패 항목), 아니면 null.
 const reopened = (st) => {

@@ -358,5 +358,8 @@ else say({ ok: true, result: {} })
     assert.match(spec('M0-3'), TEST, '(나) 코드 지도 문구가 이미 있는 지시서에도 시험 절은 붙는다')
     assert.equal(spec('M0-1').split('## 시험 (레일이 붙임)').length - 1, 1, '(다) 같은 명세로 다시 띄워도 한 번만')
     for (const s of ['M0-1-check', 'M0-2', 'M0-rehearsal']) assert.doesNotMatch(spec(s), TEST, `(라) ${roles[s]} 에는 붙지 않는다`)
+    assert.match(spec('M0-1'), /## 시험 \(레일이 붙임\)[^#]*컴퓨터 상태[^#]*HOME[^#]*사진/, '(마) 시험 절은 주인 컴퓨터 상태와 사진 범위도 말한다')
+    // 자동으로 붙는 절이 없는 리허설은 스킬이, 확인은 틀이 같은 두 규칙을 말한다.
+    for (const f of ['skills/rail-check/SKILL.md', 'templates/.rail/check/template.md']) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /컴퓨터 상태[\s\S]*HOME[\s\S]*화면 전체/, f)
   })
 })

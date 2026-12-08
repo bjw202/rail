@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { COMMIT_HINT, GIT_BASH_WARNING, hasGitBash } from '../scripts/install.mjs'
+import { BACKUP, COMMIT_HINT, GIT_BASH_WARNING, addedLines, hasGitBash } from '../scripts/install.mjs'
 import { denied, git, put, tmp } from './helpers.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -297,6 +297,36 @@ describe('설치', () => {
     put(root, '.rail/log.jsonl', read(root, '.rail/log.jsonl') + [{ event: 'worker_closed', step: 'M0-1' }, { event: 'worker_closed', step: 'M0-2' }].map((e) => JSON.stringify(e)).join('\n') + '\n')
     const ok = install(root)
     assert.equal(ok.code, 0, ok.err)
+  })
+
+  test('레포가 레일 파일에 덧붙인 줄은 다시 설치할 때 파일별로 알리고 .rail 아래 백업에 남기며, 덧붙임이 없으면 알리지 않는다', () => {
+    const root = repo()
+    install(root)
+    commitAll(root)
+    const quiet = install(root)
+    assert.doesNotMatch(quiet.out, /덧붙인 줄/)
+    assert.ok(!existsSync(path.join(root, BACKUP)), '덧붙임이 없으면 백업을 만들지 않는다')
+    const skill = '.claude/skills/rail-check/SKILL.md'
+    put(root, skill, `${read(root, skill)}- 우리 레포 규칙: 사진은 창만\n`)
+    commitAll(root)
+    const r = install(root)
+    assert.equal(r.code, 0, r.err)
+    assert.match(r.out, /덧붙인 줄[^\n]*CLAUDE\.md/, '어디로 옮길지 안내한다')
+    assert.match(r.out, /\.claude\/skills\/rail-check\/SKILL\.md\n +- 우리 레포 규칙: 사진은 창만/)
+    assert.match(read(root, BACKUP), /우리 레포 규칙: 사진은 창만/)
+    assert.ok(!read(root, skill).includes('우리 레포 규칙'), '스킬 파일은 새 판으로 쓴다')
+    commitAll(root)
+    const again = install(root)
+    assert.equal(again.code, 0, again.err)
+    assert.doesNotMatch(again.out, /덧붙인 줄/)
+  })
+
+  test('덧붙인 줄은 지난 설치 판의 원본에도 새 판에도 없는 줄이다: 레일이 바꾼 옛 줄은 덧붙임이 아니고, 줄바꿈 꼴(CRLF)은 보지 않는다', () => {
+    const base = '# 스킬\n- 옛 레일 문장\n- 그대로인 문장\n'
+    const next = '# 스킬\n- 새 레일 문장\n- 그대로인 문장\n'
+    assert.deepEqual(addedLines('# 스킬\r\n- 옛 레일 문장\r\n- 우리 줄\r\n- 그대로인 문장\r\n', next, base), ['- 우리 줄'])
+    assert.deepEqual(addedLines(base, next, base), [])
+    assert.deepEqual(addedLines(base, next, null), ['- 옛 레일 문장'], '지난 판 원본을 모르면 새 판에 없는 줄')
   })
 
   test('처음 설치(레일 흔적 없음)는 커밋 안 된 변경이 있어도 검사 없이 깐다', () => {

@@ -416,7 +416,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 1. **대상 확인.** 인자가 없으면 지금 폴더입니다. 폴더가 없거나, 레일 원본 폴더 자신이거나(실제 경로로 비교), `.git` 이 없으면 멈춥니다. 하위 폴더면 레포 맨 위 폴더를 알려 줍니다.
 2. **settings.json 먼저 읽기.** 아무것도 쓰기 전에 `.claude/settings.json` 을 읽어(맨 앞 BOM 은 걷음) 합쳐 봅니다. JSON 이 아니거나 맨 바깥이 객체가 아니면 아무 파일도 쓰지 않고 멈춥니다.
 3. **진행 중 검사.** 이미 레일을 쓰는 레포(`.rail/installed.json` 또는 `.rail/state.json` 이 있음)면, 커밋 안 된 변경(새 파일 포함, `.rail/state.json`·`.rail/log.jsonl`·`docs/plan/` 은 뺌)이 있거나 열린 작업자가 있으면 멈춥니다. 레일의 판정 함수(`worktree.mjs:dirty`, `workers.mjs:openWorkers`)를 그대로 씁니다. `--force` 면 이 검사만 건너뜁니다.
-4. **레일 파일 쓰기.** `scripts/` 의 파일(설치 도구 빼고)을 `.rail/bin/` 으로, `hooks/*.mjs` 를 `.rail/hooks/` 로, `skills/` 를 `.claude/skills/` 로, `templates/` 의 레일 틀 다섯 개와 `docs/RAIL.md` 를 같은 자리로 늘 새로 씁니다. 내용이 같으면 쓰지 않습니다.
+4. **레일 파일 쓰기.** `scripts/` 의 파일(설치 도구 빼고)을 `.rail/bin/` 으로, `hooks/*.mjs` 를 `.rail/hooks/` 로, `skills/` 를 `.claude/skills/` 로, `templates/` 의 레일 틀 다섯 개와 `docs/RAIL.md` 를 같은 자리로 늘 새로 씁니다. 내용이 같으면 쓰지 않습니다. 덮어쓰기 전에, 지금 파일에 있고 새 판에도 지난 설치 판(`.rail/installed.json` 의 커밋)의 원본에도 없는 줄(레포가 덧붙인 줄)을 찾아 파일별로 알리고 `.rail/install-removed.md` 에 덧붙여 남깁니다. 지난 판 원본을 못 읽으면 새 판에 없는 줄로 보되 코드(`.mjs`)는 보지 않습니다.
 5. **시작 틀.** `.rail/config.json` 과 `CLAUDE.md`(`install.mjs` 의 `SEED_ONLY`)만 대상에 없을 때 만듭니다. 프로젝트가 채우는 파일이라 그 뒤로는 건드리지 않고, 이미 `CLAUDE.md` 가 있는 레포는 처음 설치 때도 그대로 둡니다.
 6. **옛 파일 지우기.** 지난 `installed.json` 의 파일 목록에 있었는데 이번 레일에 없는 파일만 지웁니다.
 7. **.gitignore.** 틀의 줄 가운데 없는 줄만 끝에 더합니다.
