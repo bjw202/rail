@@ -156,7 +156,7 @@ describe('③ 폴더 믿음 화면', () => {
     assert.deepEqual([arg('--agent'), arg('--model'), arg('--worktree'), arg('--task-title')], ['claude', 'opus', 'current', 'M0-1 목록 보기'])
     assert.ok(arg('--spec-file').endsWith('M0-1-spec.md'))
     const w = events(root).findLast((e) => e.event === 'worker_start')
-    assert.deepEqual([w.via, w.dispatch], ['orca-agent', 'ctx_agent1'])
+    assert.deepEqual([w.via, w.dispatch, w.terminal, w.permission], ['orca-agent', 'ctx_agent1', 'term_agent1', undefined], '창 핸들은 남기고, 넘어가지 않는 권한 옵션은 적지 않는다')
     ok(run(root, ['worker', 'done', 'M0-1'], o.env))
     assert.ok(o.calls().some((c) => c[1] === 'worker-release' && c.includes('ctx_agent1')))
     assert.ok(events(root).some((e) => e.event === 'worker_closed' && e.step === 'M0-1' && !e.close_error))

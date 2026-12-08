@@ -5,7 +5,7 @@ import { loadConfig } from './config.mjs'
 import { F, ROOT, fail, gitIn, isGitTop, now, out, read, today, usd } from './core.mjs'
 import { cardFile, decisionStatus, items, section } from './docs.mjs'
 import { appendLog, loadState, readEvents, saveState, withLock } from './state.mjs'
-import { orca } from './orca.mjs'
+import { askOrca, orca } from './orca.mjs'
 import { findIn, openWorkers } from './workers.mjs'
 
 // ---------- 시식용 시제품 ----------
@@ -225,7 +225,7 @@ ${(r.rec?.shots ?? []).map((s) => `<figure><img src="${esc(`${r.v.name}/${s}`)}"
   st.waiting_for = 'human'
   saveState(st)
   appendLog('human_ask', st, { q, kind: 'decide', proto: id })
-  out(`[질문] ${q}`)
+  out(`[질문] ${q}${askOrca(q, 'decide')}`)
 }
 
 // 사람이 고르고 기획서 그 줄이 "결정: 선택함" 이 된 뒤: 고른 변주의 스크린샷을 .rail/reference/Mx/ 로 옮기고(git 에 넣는다), 시제품 작업 공간과 브랜치를 지운다.

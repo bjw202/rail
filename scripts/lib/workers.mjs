@@ -182,7 +182,7 @@ export function workerStart(steps, flags, usage) {
       fs.appendFileSync(p.spec, `\n\n## 고쳐도 되는 시험 (레일이 붙임, ${why})\n${g.files.map((f) => `- ${f}`).join('\n')}\n${g.by === 'new-test' ? '확인 기록의 must 가 가리킨 ' : '허락에 든 '}이 파일만 고친다(시험 잠금 훅이 다른 시험은 막는다). 다른 시험이 걸리면 코드를 고치거나 worker_done 에 까닭을 적는다.\n`)
     const rules = role === 'final-review' && agent === 'codex' && !read(p.spec).includes(RULES_MARK) ? rulesText(loadState().milestone) : ''
     if (rules) fs.appendFileSync(p.spec, `\n\n## 이 변경에 걸리는 규칙 ${RULES_MARK}\n${rules}\n`)
-    const permission = agent === 'codex' ? null : workerPermission()
+    let permission = agent === 'codex' ? null : workerPermission()
     const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission })
     // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
     const made = withLock(() => {
@@ -233,7 +233,9 @@ export function workerStart(steps, flags, usage) {
     if (trust && !g) {
       orca(['terminal', 'close', '--terminal', term, '--json'], 30_000)
       ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : []), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
-      ;[term, via, made.how] = [findIn(ws.json, 'terminal', /^\w+_[\w-]+$/), 'orca-agent', `"이 폴더를 믿습니까?" 화면(${trust})이라 창을 닫고 Orca 방식으로 다시 띄움`]
+      // 창 핸들은 작업자 세션을 리더로 적지 않게 남긴다(session.mjs). 영수증에 없으면 worker-show 에서. 권한 옵션은 넘어가지 않는다.
+      const [d, re] = [findIn(ws.json, 'dispatchId', /^ctx_/), /^\w+_[\w-]+$/]
+      ;[term, via, permission, made.how] = [findIn(ws.json, 'terminal', re) ?? (d ? findIn(orca(['orchestration', 'worker-show', '--dispatch', d, '--json'], 30_000).json, 'terminal', re) : null), 'orca-agent', null, `"이 폴더를 믿습니까?" 화면(${trust})이라 창을 닫고 Orca 방식으로 다시 띄움`]
     }
     if (trust && !(ws?.ok && findIn(ws.json, 'dispatchId', /^ctx_/))) {
       const keep = !ws && !autonomyOn() && !wt
