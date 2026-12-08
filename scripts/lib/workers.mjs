@@ -4,7 +4,7 @@ import path from 'node:path'
 import { ROOT, WIN, fail, gitIn, lastLines, out, read, unquote } from './core.mjs'
 import { isTestPath } from '../../hooks/lib.mjs'
 import { readCheck } from './check.mjs'
-import { autonomyOn, codexModel, workerModel, workerPermission } from './config.mjs'
+import { autonomyOn, codexModel, codexOrcaArgs, workerModel, workerPermission } from './config.mjs'
 import { isOrcaWorker, isSettled, orca } from './orca.mjs'
 import { isActive, isDone, readPlan } from './plan.mjs'
 import { RULES_MARK, rulesText } from './rules.mjs'
@@ -119,11 +119,10 @@ export function workName(step, role, spec, given) {
 }
 
 // Orca 방식(worker-start --agent): 창을 나누지 않고 Orca 가 작업자를 띄운다. 지시서 끝에 완료 보고 한 줄을 붙인다(Orca 방식 작업자가 보고 없이 멈춘 일이 있었다).
-// 창 핸들은 영수증(없으면 worker-show)에서 남긴다: 작업자 세션을 리더로 적지 않고(session.mjs), 시험 잠금 훅이 이 핸들로 기록의 허락을 찾는다. 권한 옵션은 넘어가지 않는다. Orca 는 --effort 에 --model 을 요구해 Codex 모델이 비면 effort 도 뺀다.
+// 창 핸들은 영수증(없으면 worker-show)에서 남긴다: 작업자 세션을 리더로 적지 않고(session.mjs), 시험 잠금 훅이 이 핸들로 기록의 허락을 찾는다. 권한 옵션은 넘어가지 않는다.
 function agentStart(agent, role, p, wt) {
   if (!read(p.spec).includes('## 끝내기 (레일이 붙임)')) fs.appendFileSync(p.spec, '\n\n## 끝내기 (레일이 붙임)\n- 일을 마치면(실패여도) Orca 안내문에 적힌 `orca orchestration send --type worker_done ... --outcome succeeded|failed` 완료 보고를 한 번 보내고 차례를 끝낸다. 보내지 않으면 리더가 이 일을 닫지 못한다.\n')
-  const cx = codexModel()
-  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : cx.model ? ['--model', cx.model, ...(cx.effort ? ['--effort', cx.effort] : [])] : []), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
+  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : codexOrcaArgs()), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
   const [d, re] = [findIn(ws.json, 'dispatchId', /^ctx_/), /^\w+_[\w-]+$/]
   return { ws, term: findIn(ws.json, 'terminal', re) ?? (d ? findIn(orca(['orchestration', 'worker-show', '--dispatch', d, '--json'], 30_000).json, 'terminal', re) : null) }
 }

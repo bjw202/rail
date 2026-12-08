@@ -113,6 +113,12 @@ describe('결정 질문 전 시제품 기록', () => {
 })
 
 describe('proto start', () => {
+  test('--agent codex 면 설정 codex 의 모델·생각 깊이(기본 gpt-6.2-sol·medium)를 넘긴다', () => {
+    const { root, orca } = protoRoot()
+    ok(run(root, ['proto', 'start', 'D-09', '--agent', 'codex'], orca.env))
+    const [w] = sub(orca.calls(), 'orchestration', 'worker-start')
+    assert.deepEqual([opt(w, '--agent'), opt(w, '--model'), opt(w, '--effort')], ['codex', 'gpt-6.2-sol', 'medium'])
+  })
   test('변주 수만큼 새 작업 공간에 작업자를 띄우고, 지시서 맨 앞에 앞으로 감기와 상한·스크린샷 목록을 넣는다', () => {
     const { root, orca } = protoRoot({ proto: { maxMinutes: 12, maxUSD: 2.5 } })
     const r = run(root, ['proto', 'start', 'D-09'], orca.env)

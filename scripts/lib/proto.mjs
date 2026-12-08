@@ -1,7 +1,7 @@
 // 시식용 시제품.
 import fs from 'node:fs'
 import path from 'node:path'
-import { loadConfig } from './config.mjs'
+import { codexOrcaArgs, loadConfig } from './config.mjs'
 import { F, ROOT, fail, gitIn, isGitTop, now, out, read, today, usd } from './core.mjs'
 import { cardFile, decisionStatus, items, section } from './docs.mjs'
 import { appendLog, loadState, readEvents, saveState, withLock } from './state.mjs'
@@ -112,7 +112,7 @@ export function protoStart(id, flags) {
     fs.writeFileSync(spec, protoSpec(c, v, dir, lim, base))
     const name = `proto-${id}-${v.name}`
     const step = `${id}:${v.name}`
-    const ws = orca(['orchestration', 'worker-start', '--spec-file', spec, '--worktree', 'new-child', '--name', name, '--base-branch', base, '--agent', agent, '--task-title', `${id} 시제품 ${v.name}`, '--json'], 180_000)
+    const ws = orca(['orchestration', 'worker-start', '--spec-file', spec, '--worktree', 'new-child', '--name', name, '--base-branch', base, '--agent', agent, ...(agent === 'codex' ? codexOrcaArgs() : []), '--task-title', `${id} 시제품 ${v.name}`, '--json'], 180_000)
     const dispatch = findIn(ws.json, 'dispatchId', /^ctx_/)
     if (!ws.ok || !dispatch) {
       failed++

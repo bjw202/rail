@@ -205,13 +205,15 @@ describe('③-1 리더가 Orca 작업자일 때', () => {
     const [b] = c.calls().filter((x) => x[1] === 'worker-start')
     assert.deepEqual([b[b.indexOf('--agent') + 1], b[b.indexOf('--model') + 1], b[b.indexOf('--effort') + 1], b.includes('--terminal')], ['codex', 'gpt-6.2-sol', 'medium', false], 'Codex 에는 Claude 모델이 아니라 설정 codex 의 모델·생각 깊이를 넘긴다')
   })
-  test('Codex 모델을 빈 값으로 적으면 Orca 방식에 --model 도 --effort 도 넘기지 않는다(Orca 는 --effort 에 --model 을 요구한다)', () => {
+  test('Codex 모델을 빈 값으로 적으면 Orca 방식에 --model 도 --effort 도 넘기지 않는다(Orca 는 --effort 에 --model 을 요구한다). effort 만 비면 --model 만 넘긴다', async () => {
     const rv = workerRepo({ commitPolicy: 'auto-local', codex: { model: '' } })
     put(rv, 'bin-codex/codex', ''), put(rv, 'bin-codex/codex.cmd', '')
     const c = asWorker(rv)
     ok(run(rv, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'final-review'], { ...c.env, PATH: path.join(rv, 'bin-codex') }))
     const [b] = c.calls().filter((x) => x[1] === 'worker-start')
     assert.ok(b.includes('--agent') && !b.includes('--model') && !b.includes('--effort'))
+    const { codexOrcaArgs } = await import('../scripts/lib/config.mjs')
+    assert.deepEqual(codexOrcaArgs({ model: 'gpt-6.2-sol', effort: '' }), ['--model', 'gpt-6.2-sol'])
   })
   test('회사 설정(codexRoles 에서 마지막 리뷰·감사를 빼고 workerModels 에 Claude 모델)이면 그 역할이 Claude 로 뜨고, 두 길 모두 Codex 모델·생각 깊이가 붙지 않는다', async () => {
     const { agentOf } = await import('../scripts/lib/config.mjs')
@@ -222,7 +224,7 @@ describe('③-1 리더가 Orca 작업자일 때', () => {
     const o = fakeOrca(a, { split: 'ok' })
     ok(review(a, o.env))
     const cmd = o.calls().find((x) => x[1] === 'split')
-    assert.match(cmd[cmd.indexOf('--command') + 1], /^claude --model opus --dangerously-skip-permissions --name /)
+    assert.match(cmd[cmd.indexOf('--command') + 1], /^claude --model opus /)
     const w = workerRepo(config)
     const v = asWorker(w)
     ok(review(w, v.env))

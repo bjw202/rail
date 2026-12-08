@@ -17,6 +17,8 @@ export const commitPolicy = (v = loadConfig()[POLICIES.commit.key]) => (POLICIES
 // 작업자 역할별 Claude 모델(workerModels): 역할 → default → opus. Codex 작업자는 codex 칸의 모델·생각 깊이: 칸이 없으면 기본값, 빈 문자열이면 넘기지 않는다(~/.codex/config.toml 을 따름).
 export const workerModel = (role, m = loadConfig().workerModels ?? {}) => [m[role], m.default].find((v) => typeof v === 'string' && v.trim())?.trim() ?? 'opus'
 export const codexModel = (c = loadConfig().codex ?? {}) => ({ model: typeof c.model === 'string' ? c.model.trim() : 'gpt-6.2-sol', effort: typeof c.effort === 'string' ? c.effort.trim() : 'medium' })
+// Orca worker-start 인자. Orca 는 --effort 에 --model 을 요구해 모델이 비면 effort 도 뺀다.
+export const codexOrcaArgs = ({ model, effort } = codexModel()) => (model ? ['--model', model, ...(effort ? ['--effort', effort] : [])] : [])
 // 역할의 에이전트: codexRoles(없으면 final-review)에 있으면 Codex. 감사(audit)는 workerModels 에 그 역할의 Claude 모델을 적지 않았으면 Codex 다.
 export const agentOf = (role, c = loadConfig()) => ((strList(c.codexRoles) ?? ['final-review']).includes(role) || (role === 'audit' && !c.workerModels?.audit) ? 'codex' : 'claude')
 // 작업자 권한 모드(workerPermission): skip 은 권한 확인 끄기, auto 는 Claude Code 의 auto 모드. 칸이 없으면 관리 정책 파일이 권한 끄기를 막았을 때만 auto 다.
