@@ -3,10 +3,10 @@
 맨 위가 가장 새 판입니다. 판마다 날짜, 커밋, 무엇이 바뀌었나, 왜, 이미 설치한 레포에 미치는 영향을 적습니다.
 이미 설치한 레포에 새 판을 넣으려면 그 레포에서 `node <레일 저장소>/scripts/install.mjs` 를 다시 칩니다. 레일 파일(`.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `.rail/plan/template.md` 같은 틀, `docs/RAIL.md`)은 새로 쓰이고, `.rail/config.json`·`CLAUDE.md`·기획서·기록은 그대로 둡니다. 그래서 설정을 켜야 하는 변경은 손으로 적어야 합니다.
 
-## 2026-12-08 · 1b3f534 — Codex 작업자의 모델과 생각 깊이
+## 2026-12-08 · 1b3f534, fa16b9c — Codex 작업자의 모델과 생각 깊이
 
 **무엇이 바뀌었나**
-- 레일이 띄우는 Codex 작업자(마지막 리뷰, 감사 등)에 모델과 생각 깊이(effort)를 넘깁니다. 기본은 `gpt-6.2-sol`, `medium` 입니다. 창 나누기 방식은 `codex ... -m gpt-6.2-sol -c model_reasoning_effort=medium`, Orca 방식은 `worker-start --agent codex --model gpt-6.2-sol --effort medium` 입니다.
+- 레일이 띄우는 Codex 작업자(마지막 리뷰, 감사, `proto start --agent codex` 의 시제품 작업자 등)에 모델과 생각 깊이(effort)를 넘깁니다. 기본은 `gpt-6.2-sol`, `medium` 입니다. 창 나누기 방식은 `codex ... -m gpt-6.2-sol -c model_reasoning_effort=medium`, Orca 방식은 `worker-start --agent codex --model gpt-6.2-sol --effort medium` 입니다.
 - `.rail/config.json` 의 `"codex": { "model": "…", "effort": "…" }` 로 바꿉니다. 빈 문자열로 적은 값은 넘기지 않아 그 컴퓨터의 `~/.codex/config.toml` 을 따릅니다. Orca 는 `--effort` 에 `--model` 을 요구하므로, Orca 방식에서 모델이 비면 생각 깊이도 넘기지 않습니다.
 - Claude 작업자(`workerModels`)는 그대로입니다. 마지막 리뷰·감사를 Claude 로 돌리는 설정(`codexRoles` 에서 빼고 `workerModels` 에 적음)에서는 Codex 인자가 붙지 않습니다.
 
