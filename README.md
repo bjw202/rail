@@ -305,7 +305,7 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
 |---|---|---|
 | 세션 시작 (`status --hook`) | Claude Code 세션을 열 때 | 위치 세 줄을 보여 주고 "레일로 진행합니다"를 알립니다 |
 | 압축 직후 (`status --hook --compact`) | 대화가 압축된 뒤 | 위치와 다시 읽을 파일을 알려 이어받게 합니다 |
-| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다. 환경 변수를 받지 못하는 Orca 방식 작업자는 훅이 자기 창(`ORCA_TERMINAL_HANDLE`)의 닫히지 않은 `worker_start` 기록에 적힌 허락 파일을 읽습니다(worktree 면 메인 폴더의 기록) |
+| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다. 환경 변수를 받지 못하는 Orca 방식 작업자는 훅이 자기 창(`ORCA_TERMINAL_HANDLE`)의 닫히지 않은 `worker_start` 기록에 적힌 허락 파일을 읽습니다(자기 폴더 기록에 없으면 같은 저장소의 다른 worktree 기록, 리더가 worktree 에서 돌 때도 맞게) |
 | 마무리 검사 (`.rail/hooks/stop-check.mjs`) | 세션이 멈추려 할 때 | 제품 파일이 바뀌었으면(문서 `.md` 만 바뀐 것은 빼고) `checkCommand` 를 돌리고, 실패하면 멈추지 못하게 붙잡아 고치게 합니다. 같은 실패는 이어서 `autonomy.maxSameFailure`(기본 2)번까지만 붙잡고, 사람 답을 기다리는 동안과 같은 폴더에서 작업자가 일하는 동안(리더 세션만, 작업자 자신은 그대로 붙잡음)은 붙잡지 않고, 5분이 넘으면 경고만 합니다 |
 | 압축 직전 (`.rail/hooks/pre-compact.mjs`) | 대화를 압축하기 직전 | 위치·열린 작업자·열린 질문을 요약에 글자 그대로 남기라고 지시합니다 |
 

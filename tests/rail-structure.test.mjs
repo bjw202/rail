@@ -153,20 +153,22 @@ describe('② 시험 고치기 허락은 허락에 든 파일만', () => {
     assert.equal(denied(edit('tests/z.test.mjs', { RAIL_ALLOW_TEST_EDIT: 'tests/x.test.mjs, ./tests/z.test.mjs' })), false)
     assert.equal(denied(edit('tests/z.test.mjs', { RAIL_ALLOW_TEST_EDIT: '1' })), false)
   })
-  test('Orca 방식 작업자(환경 변수 없음): 이 창(ORCA_TERMINAL_HANDLE)의 닫히지 않은 worker_start 에 적힌 허락 파일만 지나가고, worktree 에서는 메인 폴더의 기록을 읽는다', () => {
+  test('Orca 방식 작업자(환경 변수 없음): 이 창(ORCA_TERMINAL_HANDLE)의 닫히지 않은 worker_start 에 적힌 허락 파일만 지나간다. 리더가 worktree 에서 돌고 작업자가 그 아래 step worktree 에 있어도 리더 기록을 찾는다', () => {
+    // 메인 → 리더 worktree → step worktree. 기록은 리더 worktree 에만 있고, 메인에는 이 창이 없는 옛 기록이 있다(gulper).
+    const [leader, step] = ['leader', 'step'].map((d) => path.join(tmp('railwt-'), d))
+    git(repo, 'worktree', 'add', '-q', '-b', 'lead', leader)
+    git(leader, 'worktree', 'add', '-q', '-b', 'rail/M0-1', step)
+    put(repo, '.rail/log.jsonl', `${ev(0, 'worker_start', { step: 'M0-9', terminal: 'structworker_old' })}\n`)
     const start = ev(1, 'worker_start', { step: 'M0-1', terminal: 'structworker_a', via: 'orca-agent', test_edit: true, test_files: ['tests/x.test.mjs'] })
-    put(repo, '.rail/log.jsonl', `${start}\n${ev(2, 'worker_start', { step: 'M0-2', terminal: 'structworker_b' })}\n`)
-    const me = { ORCA_TERMINAL_HANDLE: 'structworker_a' }
-    assert.equal(denied(edit('tests/x.test.mjs', me)), false)
-    assert.ok(denied(edit('tests/z.test.mjs', me)), '허락 밖 시험은 막는다')
-    assert.ok(denied(edit('tests/x.test.mjs', { ORCA_TERMINAL_HANDLE: 'structworker_b' })), '허락이 없는 다른 작업자는 막는다')
-    const wt = path.join(tmp('railwt-'), 'wt')
-    git(repo, 'worktree', 'add', '-q', '-b', 'rail/M0-1', wt)
-    const inWt = (f, env) => runHook('guard-tests.mjs', { cwd: wt, tool_name: 'Edit', tool_input: { file_path: path.join(wt, f) } }, env)
-    assert.equal(denied(inWt('tests/x.test.mjs', me)), false)
-    assert.ok(denied(inWt('tests/z.test.mjs', me)))
-    put(repo, '.rail/log.jsonl', `${start}\n${ev(3, 'worker_closed', { step: 'M0-1', terminal: 'structworker_a' })}\n`)
-    assert.ok(denied(edit('tests/x.test.mjs', me)), '닫은 뒤에는 다시 막는다')
+    put(leader, '.rail/log.jsonl', `${start}\n${ev(2, 'worker_start', { step: 'M0-2', terminal: 'structworker_b' })}\n`)
+    const at = (dir, f, h) => runHook('guard-tests.mjs', { cwd: dir, tool_name: 'Edit', tool_input: { file_path: path.join(dir, f) } }, { ORCA_TERMINAL_HANDLE: h })
+    for (const dir of [leader, step]) {
+      assert.equal(denied(at(dir, 'tests/x.test.mjs', 'structworker_a')), false, dir)
+      assert.ok(denied(at(dir, 'tests/z.test.mjs', 'structworker_a')), '허락 밖 시험은 막는다')
+      assert.ok(denied(at(dir, 'tests/x.test.mjs', 'structworker_b')), '허락이 없는 다른 작업자는 막는다')
+    }
+    put(leader, '.rail/log.jsonl', `${start}\n${ev(3, 'worker_closed', { step: 'M0-1', terminal: 'structworker_a' })}\n`)
+    assert.ok(denied(at(step, 'tests/x.test.mjs', 'structworker_a')), '닫은 뒤에는 다시 막는다')
   })
   test('작업자 명령: 파일 목록을 셸에 맞게 따옴표로 붙인다(sh·PowerShell)', async () => {
     const { agentCommand } = await import('../scripts/lib/workers.mjs')

@@ -78,15 +78,18 @@ export function railLog(root, event, data) {
   }
 }
 // Orca 방식으로 뜬 작업자는 환경 변수(RAIL_ALLOW_TEST_EDIT)를 받지 못한다. 이 창(ORCA_TERMINAL_HANDLE)이 레일 기록의 닫히지 않은 작업자이고 worker start 가
-// 시험 고치기 허락을 붙였으면 그 파일 목록(판정은 worker start 가 이미 했다). worktree 에서는 메인 폴더(git 공용 폴더의 부모)의 기록을 읽는다.
+// 시험 고치기 허락을 붙였으면 그 파일 목록(판정은 worker start 가 이미 했다). 기록은 이 폴더 것을 먼저, 이 창의 worker_start 가 없으면 같은 저장소의 다른 worktree 것을 본다
+// (리더가 worktree 에서 돌 수 있어 메인 폴더 기록만 볼 수 없다. 창 핸들은 하나뿐이라 맞는 기록도 하나다).
 export function grantedTests(root, h = process.env.ORCA_TERMINAL_HANDLE) {
-  const common = h ? git(root, ['rev-parse', '--git-common-dir']) : { ok: false }
-  let w = null
   const lines = (f) => { try { return readFileSync(f, 'utf8').split('\n') } catch { return [] } }
-  for (const l of common.ok ? lines(path.join(path.dirname(path.resolve(root, common.out.trim())), '.rail/log.jsonl')) : []) {
-    const e = (() => { try { return JSON.parse(l) } catch { return {} } })()
-    if (e.event === 'worker_start' && e.terminal === h) w = e
-    else if (e.event === 'worker_closed' && e.step === w?.step) w = null
+  for (const dir of h ? [root, ...(git(root, ['worktree', 'list', '--porcelain']).out.match(/^worktree .+$/gm) ?? []).map((l) => l.slice(9))] : []) {
+    let [w, seen] = [null, false]
+    for (const l of lines(path.join(dir, '.rail/log.jsonl'))) {
+      const e = (() => { try { return JSON.parse(l) } catch { return {} } })()
+      if (e.event === 'worker_start' && e.terminal === h) [w, seen] = [e, true]
+      else if (e.event === 'worker_closed' && e.step === w?.step) w = null
+    }
+    if (seen) return w?.test_edit && Array.isArray(w.test_files) ? w.test_files : []
   }
-  return w?.test_edit && Array.isArray(w.test_files) ? w.test_files : []
+  return []
 }
