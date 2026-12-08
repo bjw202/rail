@@ -46,12 +46,12 @@ export const SETTLED = new Set(['succeeded', 'failed', 'cancelled', 'canceled', 
 // worker-show 결과가 끝난 일인가.
 export const isSettled = (show) => Boolean(show?.ok && (show.json?.result?.stage === 'settled' || SETTLED.has(show.json?.result?.state)))
 
+// 이 세션이 Orca 의 끝나지 않은 작업자인가: 이 창(ORCA_TERMINAL_HANDLE, 구조화 세션은 structworker_…)이 worker-list 의 끝나지 않은 작업자 창이면. 창 변수가 없거나 알아내지 못하면 아니다.
+export const isOrcaWorker = (h = process.env.ORCA_TERMINAL_HANDLE, list = h ? orca(['orchestration', 'worker-list', '--terminal-state', 'active', '--json'], 15_000) : null) => Boolean(list?.ok && (list.json?.result?.workers ?? []).some((w) => w?.terminal === h && !SETTLED.has(w.state)))
 // 작업자인 리더의 사람 질문을 Orca 의 정식 기다림으로도 올린다(조정자에게 가고 답은 우편으로 온다). 레일 기록은 그 전에 남았다.
-// 작업자인가: 이 창(ORCA_TERMINAL_HANDLE)이 worker-list 의 끝나지 않은 작업자 창이면. 창 변수가 없거나 알아내지 못하면 부르지 않는다.
 // 끝 한 줄: coordinatorMay 의 start(step 표 시작 승인)·test-edit(잠긴 시험 고치기 허락)만 조정자가 답해도 된다(둘을 함께 묻으면 둘 다 있어야). 그 밖은 늘 주인 판단이다.
 export function askOrca(q, kind, options, h = process.env.ORCA_TERMINAL_HANDLE) {
-  const list = h ? orca(['orchestration', 'worker-list', '--terminal-state', 'active', '--json'], 15_000) : null
-  if (!list?.ok || !(list.json?.result?.workers ?? []).some((w) => w?.terminal === h && !SETTLED.has(w.state))) return ''
+  if (!isOrcaWorker(h)) return ''
   const what = [kind === 'approve' && /^이대로 시작할까요/.test(q) && 'start', !['scene', 'decide', 'interview'].includes(kind) && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(q) && /\bM\d+-[\w-]+/.test(q) && 'test-edit'].filter(Boolean)
   const tag = what.length && what.every((x) => (strList(loadConfig().coordinatorMay) ?? []).includes(x)) ? '[조정자가 답해도 됩니다]' : '[주인 판단이 필요합니다. 주인의 말을 그대로 전해 주세요]'
   const r = orca(['orchestration', 'ask', '--question', `${q.replace(/\s*\n\s*/g, ' / ')} ${tag}`, ...(typeof options === 'string' && options.trim() ? ['--options', options] : []), '--json'], 30_000)

@@ -1,6 +1,6 @@
 // 두 가드 훅이 함께 쓰는 도우미: 표준 입력 JSON 읽기와 git 호출. 내장 모듈만 쓴다.
 import { spawnSync } from 'node:child_process'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -76,4 +76,17 @@ export function railLog(root, event, data) {
   } catch {
     // 기록하지 못해도 훅은 하던 대로 한다.
   }
+}
+// Orca 방식으로 뜬 작업자는 환경 변수(RAIL_ALLOW_TEST_EDIT)를 받지 못한다. 이 창(ORCA_TERMINAL_HANDLE)이 레일 기록의 닫히지 않은 작업자이고 worker start 가
+// 시험 고치기 허락을 붙였으면 그 파일 목록(판정은 worker start 가 이미 했다). worktree 에서는 메인 폴더(git 공용 폴더의 부모)의 기록을 읽는다.
+export function grantedTests(root, h = process.env.ORCA_TERMINAL_HANDLE) {
+  const common = h ? git(root, ['rev-parse', '--git-common-dir']) : { ok: false }
+  let w = null
+  const lines = (f) => { try { return readFileSync(f, 'utf8').split('\n') } catch { return [] } }
+  for (const l of common.ok ? lines(path.join(path.dirname(path.resolve(root, common.out.trim())), '.rail/log.jsonl')) : []) {
+    const e = (() => { try { return JSON.parse(l) } catch { return {} } })()
+    if (e.event === 'worker_start' && e.terminal === h) w = e
+    else if (e.event === 'worker_closed' && e.step === w?.step) w = null
+  }
+  return w?.test_edit && Array.isArray(w.test_files) ? w.test_files : []
 }

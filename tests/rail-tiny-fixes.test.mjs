@@ -169,24 +169,48 @@ describe('③ 폴더 믿음 화면', () => {
     const f = events(root).findLast((e) => e.event === 'worker_start_failed')
     assert.deepEqual([f.stage_failed, f.relaunch_error], ['trust', 'agent start refused'])
   })
-  test('시험 고치기 허락이 붙은 작업자는 다시 띄우지 않고 실패로 적는다. 자율이 아니면 창을 남겨 주인이 고르게 한다', () => {
+  test('시험 고치기 허락이 붙은 작업자도 Orca 방식으로 다시 띄우고, 기록에 창 핸들과 허락 파일을 남긴다(시험 잠금 훅이 이것을 읽는다)', () => {
     const root = workerRepo(undefined, GRANT)
     const o = fakeOrca(root, TRUST)
-    const r = start(root, o.env)
-    assert.equal(r.code, 1)
-    assert.match(r.out, /허락이 붙은 작업자라 Orca 방식으로 못 띄웁니다/)
-    assert.ok(!o.calls().some((c) => c[1] === 'worker-start'), '일을 맡기지 않는다')
+    ok(start(root, o.env))
+    assert.equal(agentStarts(o.calls).length, 1)
     assert.ok(!o.calls().some((c) => c[1] === 'send'), '믿음을 대신 누르지 않는다')
-    assert.deepEqual(closedTerms(o.calls), [])
-    assert.ok(!events(root).some((e) => e.event === 'worker_start'))
+    const w = events(root).findLast((e) => e.event === 'worker_start')
+    assert.deepEqual([w.via, w.terminal, w.test_edit, w.test_files], ['orca-agent', 'term_agent1', true, ['tests/a.test.mjs']])
   })
-  test('허락 붙은 작업자라도 자율 모드면 기다릴 사람이 없으니 그 창을 닫는다', () => {
-    const root = workerRepo({ commitPolicy: 'auto-local', autonomy: { mode: 'on' } }, GRANT)
-    const o = fakeOrca(root, { split: 'ok', wait: { satisfied: false, blockedReason: 'codex-trust-workspace' } })
-    const r = start(root, o.env)
-    assert.equal(r.code, 1)
-    assert.match(r.out, /창은 닫았습니다\. 주인이 리더 Claude 를 그 폴더/)
-    assert.deepEqual(closedTerms(o.calls), ['term_split1'])
+})
+
+describe('③-1 리더가 Orca 작업자일 때', () => {
+  // worker-list 에 리더 창(term_leader)이 끝나지 않은 작업자로 보인다.
+  const asWorker = (root, opts) => {
+    const o = fakeOrca(root, opts)
+    put(root, 'fake-orca.mjs', readFileSync(o.env.ORCA_CLI_COMMAND, 'utf8').replace("const [x, y] = a\n", "const [x, y] = a\nif (y === 'worker-list') { say({ ok: true, result: { workers: [{ terminal: 'term_leader', state: 'ready' }] } }); process.exit(0) }\n"))
+    return o
+  }
+  test('창을 나누지 않고 처음부터 worker-start --agent 로 띄우고(--terminal·--on 없이, Codex 마지막 리뷰도), 지시서 끝에 완료 보고 한 줄을 붙인다', () => {
+    const root = workerRepo()
+    const o = asWorker(root)
+    ok(start(root, o.env))
+    assert.ok(!o.calls().some((c) => c[0] === 'terminal' && ['split', 'create'].includes(c[1])), '창을 만들지 않는다')
+    const [a] = o.calls().filter((c) => c[1] === 'worker-start')
+    assert.ok(a.includes('--agent') && !a.includes('--terminal') && !a.includes('--on'))
+    assert.deepEqual([a[a.indexOf('--agent') + 1], a[a.indexOf('--model') + 1], a[a.indexOf('--worktree') + 1]], ['claude', 'opus', 'current'])
+    assert.match(readFileSync(path.join(root, '.orchestration/M0-1-spec.md'), 'utf8'), /## 끝내기 \(레일이 붙임\)\n.*--type worker_done/)
+    assert.deepEqual(['via', 'terminal', 'dispatch'].map((k) => events(root).findLast((e) => e.event === 'worker_start')[k]), ['orca-agent', 'term_agent1', 'ctx_agent1'])
+    const rv = workerRepo()
+    put(rv, 'docs/plan/M0.md', `# M0\n\n${HEAD}| M0-1 | 마지막 리뷰 | 리뷰 | - | 없음 | 기준 | ⏳ 진행 중 |\n`)
+    put(rv, 'bin-codex/codex', ''), put(rv, 'bin-codex/codex.cmd', '')
+    const c = asWorker(rv)
+    ok(run(rv, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'final-review'], { ...c.env, PATH: path.join(rv, 'bin-codex') }))
+    const [b] = c.calls().filter((x) => x[1] === 'worker-start')
+    assert.ok(b.includes('--agent') && b[b.indexOf('--agent') + 1] === 'codex' && !b.includes('--model') && !b.includes('--terminal'), 'Codex 에는 Claude 모델을 넘기지 않는다')
+  })
+  test('Orca 방식 띄우기가 실패하면 닫을 창 없이 실패로 적는다', () => {
+    const root = workerRepo()
+    const o = asWorker(root, { agentStart: 'fail' })
+    assert.equal(start(root, o.env).code, 1)
+    assert.deepEqual(closedTerms(o.calls), [])
+    assert.equal(events(root).findLast((e) => e.event === 'worker_start_failed').error, 'agent start refused')
   })
 })
 

@@ -2,11 +2,13 @@
 // PreToolUse 훅: 이미 있는 시험 파일을 Claude 세션이 고치거나 지우지 못하게 막는다.
 // "이미 있는" = git 이 추적하는(스테이징 포함) 시험 파일. 새 시험 파일 만들기는 허용한다.
 // RAIL_ALLOW_TEST_EDIT=1 이면 모두 통과한다(사람이 손으로 띄운 세션). 파일 목록(쉼표로 가름)이면 그 파일만 통과한다(worker start 가 허락받은 작업자에게 붙인다).
+// Orca 방식 작업자는 레일 기록에서 이 창의 허락 파일을 읽는다(lib.mjs grantedTests).
 import path from 'node:path'
-import { WIN, caseKey, git, isTestPath, railLog, readStdinJson, repoRoot, toRepoRel } from './lib.mjs'
+import { WIN, caseKey, git, grantedTests, isTestPath, railLog, readStdinJson, repoRoot, toRepoRel } from './lib.mjs'
 
 const ALLOW = process.env.RAIL_ALLOW_TEST_EDIT ?? ''
-const allowed = new Set(ALLOW.split(',').map((f) => caseKey(f.trim().replace(/\\/g, '/').replace(/^\.\//, ''))).filter(Boolean))
+const key = (f) => caseKey(String(f).trim().replace(/\\/g, '/').replace(/^\.\//, ''))
+const allowed = new Set(ALLOW.split(',').map(key).filter(Boolean))
 
 const HINT =
   '이미 있는 시험 파일과 fixtures/ 는 작업자가 고치지 않는다. 시험이 틀렸다고 보면 고치지 말고 worker_done에 까닭을 적어라(레일 관문 규칙). ' +
@@ -187,6 +189,7 @@ async function main() {
   const tool = input.tool_name
   const ti = input.tool_input ?? {}
   if (ALLOW === '1') return
+  for (const f of grantedTests(root)) allowed.add(key(f))
   let hit = null
   if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit') hit = lockedFile(root, cwd, ti.file_path)
   else if (tool === 'NotebookEdit') hit = lockedFile(root, cwd, ti.notebook_path ?? ti.file_path)

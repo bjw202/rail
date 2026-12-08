@@ -1,8 +1,8 @@
 // 위치와 "다음 할 일" 문구: status, precompact 명령.
-import { autonomy, autonomyOn, commitPolicy, loadConfig, railVersion, versionLabel } from './config.mjs'
-import { F, RAIL_CMD, out, read, strList, today } from './core.mjs'
+import { agentOf, autonomy, autonomyOn, commitPolicy, loadConfig, railVersion, versionLabel } from './config.mjs'
+import { F, RAIL_CMD, out, read, today } from './core.mjs'
 import { draftScenes, fixCountLine, gradeLine, kb, livingMark, nextOpenMilestone, openRisks, readSheet, section, sheetProblems, sizeKB, sizeOf, startProblems, unplanned } from './docs.mjs'
-import { featureHint, reviewProblems } from './check.mjs'
+import { auditOf, featureHint, mustProblems } from './check.mjs'
 import { disabledParts, partOff } from './parts.mjs'
 import { activeRows, isActive, isDone, isFeatureRole, isFixRole, planProblems, planViolations, readPlan, startable, stepList } from './plan.mjs'
 import { protoCard, protoNext } from './proto.mjs'
@@ -23,10 +23,9 @@ export const approveHint = (doc, q, what) => `${what} 보여 주고 ask "${q}" -
 export const roleFlag = (row) => (/마지막\s*리뷰/.test(row.role) ? 'final-review' : isFeatureRole(row) ? 'feature' : isFixRole(row) ? 'fix' : null)
 export function startHint(row) {
   const role = roleFlag(row) ?? '<feature|fix|final-review>'
-  const codex = (strList(loadConfig().codexRoles) ?? ['final-review']).includes(role)
   const sl = role === 'final-review' ? staleList(loadState()) : []
   const stale = sl.length ? `. 명세에 에이전트 판정으로 고친 시험 ${sl.length}건을 그대로 넣고 "이 고침이 시험을 느슨하게 만들지 않았는지(새 동작이 아닌 버그를 덮지 않았는지) 본다"를 한 줄 더한다:\n${staleText(sl)}` : ''
-  return `명세 .orchestration/${row.step}-spec.md 를 쓰고 worker start ${row.step} --agent ${codex ? 'codex' : 'claude'} --role ${role} (Orca 가 없으면 하위 에이전트에 같은 명세를 주고 log worker_start)${stale}`
+  return `명세 .orchestration/${row.step}-spec.md 를 쓰고 worker start ${row.step} --agent ${agentOf(role)} --role ${role} (Orca 가 없으면 하위 에이전트에 같은 명세를 주고 log worker_start)${stale}`
 }
 export function commitHint(row, step = row.step) {
   const scope = '바뀐 파일이 이 step 의 "고쳐도 되는 파일" 안'
@@ -89,6 +88,7 @@ export function describe(st) {
   let pos
   let next
   let skill = SKILL_OF[st.stage] ?? null
+  const au = auditOf(st, rm)
   if (st.stage === 'plan') {
     pos = `기획 · 기획서 (질문 ${st.interview.asked})`
     const sp = sheetProblems(rm)
@@ -109,7 +109,9 @@ export function describe(st) {
     // 앞 마일스톤을 닫을 때 이 마일스톤 장면이 자리표시였으면(stage_advance replan) 채운 뒤에도 다시 승인받을 때까지 기획을 안내한다.
     const [ev, draft] = [readEvents(), rm ? draftScenes(m, rm) : []]
     const adv = ev.findLast((e) => e.event === 'stage_advance' && e.to === 'decide' && e.milestone === m)
-    if (draft.length || (adv?.replan && !ev.some((e) => e.t >= adv.t && e.event === 'human_answer' && e.kind === 'approve' && /기획서/.test(e.q))))
+    if (au && !au.must)
+      next = `감사 — ${m} 를 시작하기 전에 ${au.step.split('-')[0]} 까지를 그 일에 관여하지 않은 감사자가 읽기 전용으로 본다. ${openWorkers(st).some((w) => w.step === au.step) ? `감사 작업자의 worker_done 이 오면 worker done ${au.step}, 그다음 ${au.rel} 을 커밋` : `명세 .orchestration/${au.step}-spec.md 에는 감사 범위(지난 감사 뒤 마일스톤들의 커밋, git log)와 코드·시험·기획서(docs/PLAN.md)·레일 기록(.rail/log.jsonl, .rail/check/, .rail/review/) 위치만 적고(작업자 대화·보고는 넣지 않는다. 물음은 worker start 가 붙인다) worker start ${au.step} --agent ${agentOf('audit')} --role audit`}. ${au.rel} 이 들어와야 advance milestone 이 열리고, 그 must 는 ${m} 표의 보강 줄로 넣는다`
+    else if (draft.length || (adv?.replan && !ev.some((e) => e.t >= adv.t && e.event === 'human_answer' && e.kind === 'approve' && /기획서/.test(e.q))))
       (next = replanHint(`${m} 기획 — ${draft.length ? `장면 ${draft.join(', ')} 이(가) 아직 자리표시라 advance milestone 이 막힙니다` : `장면 ${adv.replan.join(', ')} 을(를) 채웠으면 고친 기획서를 다시 승인받는다`}`)), (skill = 'rail-plan')
     else if (open.length) next = protoNext(open[0].id) ?? `착수 전 풀기 — 남은 것: ${open.map((d) => d.id).join(', ')}. 지금: ${open[0].id} (${open[0].why}) — ${cardHint(open[0], m, st)}`
     else if (unpicked) next = `시제품 정리 — 고른 변주의 화면을 기준 화면으로 옮기고 시제품 작업 공간 지우기 (proto pick ${unpicked} <변주>). 옮긴 .rail/reference/${m}/ 는 커밋에 넣는다`
@@ -129,7 +131,7 @@ export function describe(st) {
     const go = (id) => (feat(id) ? featureHint(st, row(id), startHint(row(id)), (s) => afterWorker(row(id), s), isolated('fix') ? '' : commitHint(row(id))) : hasWorker.has(id) ? doneHint(row(id)) : closed(id) ? finish(id) : `${startHint(row(id))}. 그다음 ${doneHint(row(id))}`)
     const approveAsk = (rs) => `ask "${startQ(rs, rm)}" --kind approve`
     if (!rows?.length)
-      next = `${m} step 표 ${rows ? '채우기' : '만들기'} — docs/plan/${m}.md 에 현재 마일스톤만. 머리줄 "| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |", 기본은 기능 목록: 줄 하나가 사용자가 알아볼 기능(맡는 쪽 "기능", 할 일 = 기능 이름, 완료 기준 = 무엇이 보이면 끝인지와 바뀐 동작·그 영향을 받는 경로의 시험 명령, 기획서 장면의 "이어지는 step" 이 가리키는 줄은 그 장면의 자동 확인 그대로(그 확인이 배포된 주소처럼 바깥 상태를 보면 그 부분은 마지막 리뷰·리허설 전 배포 뒤의 마일스톤 끝 확인으로 두고, 줄의 완료 기준에는 로컬로 재는 부분만 옮긴다), 작업자 하나가 시험과 구현을 함께)이고 마지막 줄은 "마지막 리뷰". 같은 장면의 작은 변화는 한 번에 확인하고 고칠 수 있으면 한 줄로 묶고, 실패했을 때 따로 다시 볼 동작은 나눈다. 빠른 전체 시험은 매번 돌리고, 무거운 전체 화면 시험은 기능 줄에 넣지 않고 마지막 리뷰 줄의 완료 기준에 적어 마지막 리뷰·리허설에서 한 번 돌린다. 여러 기능이 함께 고치는 공용 연결(예: 진입 파일·공용 스타일)을 먼저 끝낼 수 있으면 앞줄에 모으고, 뒤에서도 고칠 파일은 양쪽 줄에 그대로 적고 뒷줄의 기다리는 step 에 앞줄을 적는다(파일 칸을 낙관적으로 비우지 않는다. 파일 칸이 겹치는 step 은 동시에 돌지 않을 뿐이다). 기다리는 step 칸은 비우면 앞 step 모두·"없음"이면 안 기다림, 상태 칸은 비우고 어느 칸에도 | 를 쓰지 않는다. 쓴 뒤 ${autonomyOn() ? `자율 모드라 묻지 않고 첫 step-start${lockedTests(rm).length ? '. 기획서의 걸리는 시험은 그 step 의 작업자를 띄우기 전에 "<step> 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" 로 묻는다(staleTests 가 agent 면 판정 작업자)' : ''}` : lockedTests(rm).length ? 'status 를 다시 본다(기획서의 걸리는 시험 허락을 묶은 표 승인 질문이 나온다)' : `표를 보여 주고 ${approveAsk([])}`}`
+      next = `${au?.must?.length ? `감사 must ${au.must.length}건(${au.rel})은 이 표의 보강 줄(맡는 쪽 "고침", 완료 기준 = 그 must 의 재현이 통과)로 넣고, 고치면 must 마다 "fixed": "<step> <커밋>"(미루면 "deferred": "<까닭>")을 적는다(장면 확인 전에 코드가 본다). ` : ''}${m} step 표 ${rows ? '채우기' : '만들기'} — docs/plan/${m}.md 에 현재 마일스톤만. 머리줄 "| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |", 기본은 기능 목록: 줄 하나가 사용자가 알아볼 기능(맡는 쪽 "기능", 할 일 = 기능 이름, 완료 기준 = 무엇이 보이면 끝인지와 바뀐 동작·그 영향을 받는 경로의 시험 명령, 기획서 장면의 "이어지는 step" 이 가리키는 줄은 그 장면의 자동 확인 그대로(그 확인이 배포된 주소처럼 바깥 상태를 보면 그 부분은 마지막 리뷰·리허설 전 배포 뒤의 마일스톤 끝 확인으로 두고, 줄의 완료 기준에는 로컬로 재는 부분만 옮긴다), 작업자 하나가 시험과 구현을 함께)이고 마지막 줄은 "마지막 리뷰". 같은 장면의 작은 변화는 한 번에 확인하고 고칠 수 있으면 한 줄로 묶고, 실패했을 때 따로 다시 볼 동작은 나눈다. 빠른 전체 시험은 매번 돌리고, 무거운 전체 화면 시험은 기능 줄에 넣지 않고 마지막 리뷰 줄의 완료 기준에 적어 마지막 리뷰·리허설에서 한 번 돌린다. 여러 기능이 함께 고치는 공용 연결(예: 진입 파일·공용 스타일)을 먼저 끝낼 수 있으면 앞줄에 모으고, 뒤에서도 고칠 파일은 양쪽 줄에 그대로 적고 뒷줄의 기다리는 step 에 앞줄을 적는다(파일 칸을 낙관적으로 비우지 않는다. 파일 칸이 겹치는 step 은 동시에 돌지 않을 뿐이다). 기다리는 step 칸은 비우면 앞 step 모두·"없음"이면 안 기다림, 상태 칸은 비우고 어느 칸에도 | 를 쓰지 않는다. 쓴 뒤 ${autonomyOn() ? `자율 모드라 묻지 않고 첫 step-start${lockedTests(rm).length ? '. 기획서의 걸리는 시험은 그 step 의 작업자를 띄우기 전에 "<step> 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" 로 묻는다(staleTests 가 agent 면 판정 작업자)' : ''}` : lockedTests(rm).length ? 'status 를 다시 본다(기획서의 걸리는 시험 허락을 묶은 표 승인 질문이 나온다)' : `표를 보여 주고 ${approveAsk([])}`}`
     else if (pp.length) next = `표 검사 실패 — ${pp[0]}`
     else {
       const open = rows.filter((r) => !isDone(r.status))
@@ -150,7 +152,7 @@ export function describe(st) {
       else if (reopened(st))
         next = `고칠 줄 더하기 — ${reopened(st)}. docs/plan/${m}.md 에 항목마다 맡는 쪽 "고침" 줄(완료 기준 = 그 항목이 리허설에서 통과)을 더하고 step-start${deviceProblems(st, { role: '고침' }).map((p) => `. 먼저: ${p}`).join('')}`
       else {
-        const [vs, rp, nx] = [verifyStatus(st), partOff('review-must') ? [] : reviewProblems(st), pendingClose(st, rm).next]
+        const [vs, rp, nx] = [verifyStatus(st), partOff('review-must') ? [] : mustProblems(st), pendingClose(st, rm).next]
         next = rp.length ? `${m} step 이 모두 끝났습니다. 먼저 ${rp[0]}. 고칠 것은 표에 고침 줄을 더한다` : vs.problems.length ? `${m} step 이 모두 끝났습니다. 먼저 바깥 정답 검증기 — ${vs.problems[0]}. 실패하면 고칠 step 을 표에 더한다` : `${m} step 이 모두 끝났습니다. ${autonomyOn() && nx && !st.gates.plan_approved?.[nx] && !startProblems(nx, rm).length ? `자율 모드이고 ${nx} 착수 전 결정이 끝났으니, 주인이 자리를 비우기 전에 ${nx} step 표 초안을 파일로 쓰지 말고 대화에 보여 준다(답을 기다리며 멈추지 않는다. 승인 전에 docs/plan/${nx}.md 를 쓰면 status 가 관문 위반으로 알린다). 주인이 승인한 턴에 docs/plan/${nx}.md 를 써서 바로 plan approve ${nx} --said "<주인 말>" 로 남긴다(주인이 직접 말했을 때만. 승인돼 있어야 리허설 통과 뒤 장면 판정을 기다리지 않고 넘어간다). ` : ''}장면 확인으로 넘어갑니다 (advance check)`
         skill = 'rail'
       }

@@ -28,7 +28,7 @@ export function sceneQuestion(st) {
   const sl = staleList(st)
   const tail = sl.length ? `\n이번 마일스톤에서 에이전트 판정으로 고친 시험 ${sl.length}건입니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}` : ''
   const acc = accepted(st)
-  return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone)}${acc ? `\n고치지 않기로 한 것: ${acc.q.split(/[?？]/)[0].slice(0, 80)} → 답 "${acc.text}"` : ''}`
+  return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone, st)}${acc ? `\n고치지 않기로 한 것: ${acc.q.split(/[?？]/)[0].slice(0, 80)} → 답 "${acc.text}"` : ''}`
 }
 // 알고 감수하기: 지금 판정이 "안 됨"이고 그 뒤 주인의 결정 답(kind decide)이 있고 사이에 step-start 가 없으면 그 답. 장면 판정을 한 번 더 받는다.
 export function accepted(st, ev = readEvents().filter((e) => e.milestone === st.milestone)) {

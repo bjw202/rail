@@ -23,7 +23,7 @@ export const approvalDate = (text) => {
 const field = (lines, name) => lines.map((l) => l.match(new RegExp(`^\\s*[-*]\\s*${name}\\s*[:：]\\s*(\\S.*)$`))).find(Boolean)?.[1].trim() ?? null
 export const TOP = ['누가 무엇을', '이번엔 어디까지', '다음 장면', '모양']
 
-// 기획서: 성공 장면("### S1 제목" 아래 "- 착수 전: D-01, T-01" 등), 결정과 시험("- D-01 … 결정: 선택함"), 마일스톤 지도("- M0 뼈대 · 장면 S1").
+// 기획서: 성공 장면("### S1 제목" 아래 "- 착수 전: D-01, T-01" 등), 결정과 시험("- D-01 … 결정: 선택함"), 마일스톤 지도("- M0 뼈대 · 장면 S1", 줄에 "(위험)" 이 있으면 감사 차례).
 // 마일스톤의 착수 전 목록(risks)은 그 장면들의 착수 전을 모은 것이다.
 export function readSheet() {
   const t = read(F.sheet)
@@ -41,7 +41,7 @@ export function readSheet() {
       sc = s ? { id: s[1], title: s[2].trim(), body: [] } : null
       if (sc) scenes.push(sc)
     } else if (sc) sc.body.push(l)
-    else if (/마일스톤\s*지도/.test(h2) && /^\s*[-*]\s*M\d+\b/.test(l)) ms.push({ id: l.match(/M\d+/)[0], line: l })
+    else if (/마일스톤\s*지도/.test(h2) && /^\s*[-*]\s*M\d+\b/.test(l)) ms.push({ id: l.match(/M\d+/)[0], line: l, risky: /\(위험\)/.test(l) })
     else if (/결정과\s*시험/.test(h2) && /^\s*[-*]\s*[DT]-\d+\b/.test(l)) marks.push({ id: l.match(/[DT]-\d+/)[0], line: l })
   }
   for (const s of scenes) s.before = [...new Set(field(s.body, '착수\\s*전')?.match(/[DT]-\d+/g) ?? [])]

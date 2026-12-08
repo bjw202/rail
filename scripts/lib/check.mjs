@@ -1,7 +1,9 @@
 // 기능 확인: 기능 줄의 작업자가 끝나면 만들지 않은 새 작업자가 완료 기준을 어기는 경우를 찾는다.
 // 결과는 .rail/check/<step>.json({"must":[...],"nice":[...]}), 재현 시험은 .rail/check/<step>/*.test.mjs(점 폴더라 node --test 가 저절로 돌리지 않는다).
 import path from 'node:path'
+import { loadConfig } from './config.mjs'
 import { F, ROOT, gitIn, isGitTop, read } from './core.mjs'
+import { readSheet } from './docs.mjs'
 import { isDone, readPlan } from './plan.mjs'
 import { readEvents } from './state.mjs'
 import { openWorkers } from './workers.mjs'
@@ -54,25 +56,35 @@ export function featureHint(st, row, startHint, after, commit = '') {
 }
 // 마지막 리뷰(표의 마지막 "마지막 리뷰" 줄)의 .rail/review/<step>.json. must 마다 "fixed": "<고친 step> <커밋>" 또는 "deferred": "<까닭 한 줄>" 이 있어야
 // 장면 확인으로 간다(advance check, gates.mjs). 미룬 것은 장면 질문과 판정 대기 글에 싣는다.
-export function finalReview(m) {
-  const row = readPlan(m)?.rows.findLast((r) => /마지막\s*리뷰/.test(r.role))
+const reviewOf = (step) => {
   let must = null
   try {
-    must = row && JSON.parse(read(path.join(ROOT, `.rail/review/${row.step}.json`)) ?? 'null')?.must
+    must = JSON.parse(read(path.join(ROOT, `.rail/review/${step}.json`)) ?? 'null')?.must
   } catch {}
-  return row ? { step: row.step, rel: `.rail/review/${row.step}.json`, must: Array.isArray(must) ? must : null } : null
+  return { step, rel: `.rail/review/${step}.json`, must: Array.isArray(must) ? must : null }
+}
+export function finalReview(m) {
+  const row = readPlan(m)?.rows.findLast((r) => /마지막\s*리뷰/.test(r.role))
+  return row ? reviewOf(row.step) : null
+}
+// 감사(config audit: { everyMilestones: N, afterRisky: true }, 기본 꺼짐): 방금 닫은 마일스톤이 N 번째마다이거나 지도에 "(위험)" 이면 그 기록 .rail/review/<Mx>-audit.json(없으면 다음 마일스톤 시작을 막고, must 는 그 표의 보강 줄로 마지막 리뷰처럼 처리).
+export function auditOf(st, sh = readSheet()) {
+  const [a, m] = [loadConfig().audit, st.closed.at(-1)]
+  const n = Number(a?.everyMilestones)
+  return m && ((n > 0 && st.closed.length % n === 0) || (a?.afterRisky === true && sh?.ms.find((x) => x.id === m)?.risky)) ? reviewOf(`${m}-audit`) : null
 }
 const said = (v) => typeof v === 'string' && v.trim()
-export function reviewProblems(st) {
-  const r = finalReview(st.milestone)
+export function reviewProblems(st, r = finalReview(st.milestone), what = '마지막 리뷰') {
   if (!r) return []
-  if (!r.must) return [`마지막 리뷰 기록 ${r.rel} 이 없거나 읽지 못합니다 ({"must":[{"what","where","repro"}],"nice":[]} 꼴)`]
+  if (!r.must) return [`${what} 기록 ${r.rel} 이 없거나 읽지 못합니다 ({"must":[{"what","where","repro"}],"nice":[]} 꼴)`]
   const done = new Set([...readPlan(st.milestone).rows.filter((x) => isDone(x.status)).map((x) => x.step), ...readEvents().filter((e) => e.milestone === st.milestone && e.event === 'worker_closed').map((e) => e.step)])
   const fixed = (x) => { const [, s, c] = String(x?.fixed ?? '').match(/(M\d+-[\w-]+)\s+([0-9a-f]{7,40})\b/i) ?? []; return done.has(s) && (!isGitTop() || gitIn(['cat-file', '-e', `${c}^{commit}`]).ok) }
   const open = r.must.map((x, i) => [x, i]).filter(([x]) => !said(x?.deferred) && !fixed(x))
-  return open.length ? [`마지막 리뷰 ${r.step} 의 must ${open.length}건이 처리되지 않았습니다(${open.map(([x, i]) => `#${i + 1} ${String(x?.what ?? '').slice(0, 40)}`).join(' / ')}). ${r.rel} 의 그 must 에 "fixed": "<고친 step> <커밋>"(끝난 step 이나 닫힌 고침 작업자, 있는 커밋) 또는 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다`] : []
+  return open.length ? [`${what} ${r.step} 의 must ${open.length}건이 처리되지 않았습니다(${open.map(([x, i]) => `#${i + 1} ${String(x?.what ?? '').slice(0, 40)}`).join(' / ')}). ${r.rel} 의 그 must 에 "fixed": "<고친 step> <커밋>"(끝난 step 이나 닫힌 고침 작업자, 있는 커밋) 또는 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다`] : []
 }
-export const deferredText = (m) => {
-  const d = (finalReview(m)?.must ?? []).filter((x) => said(x?.deferred))
+// 마지막 리뷰의 must 와, 이 마일스톤이 보강하는 감사의 must 를 함께 본다(장면 확인 관문과 status).
+export const mustProblems = (st) => [...reviewProblems(st), ...reviewProblems(st, auditOf(st), '감사')]
+export const deferredText = (m, st = null) => {
+  const d = [...(finalReview(m)?.must ?? []), ...((st && auditOf(st)?.must) ?? [])].filter((x) => said(x?.deferred))
   return d.length ? `\n마지막 리뷰의 꼭 고칠 것 가운데 고치지 않고 미룬 ${d.length}건입니다:\n${d.map((x) => `- ${x.what} — 미룬 까닭: ${x.deferred}`).join('\n')}` : ''
 }

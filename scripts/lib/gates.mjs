@@ -1,5 +1,5 @@
 // 관문 판정: 단계 순서 검사(gate:order), 장면 관문(gate:close), step 시작·끝(stepGate).
-import { reviewProblems } from './check.mjs'
+import { auditOf, mustProblems } from './check.mjs'
 import { fail } from './core.mjs'
 import { nextOpenMilestone, readSheet, sizeOver, startProblems } from './docs.mjs'
 import { partOff, partSkipped } from './parts.mjs'
@@ -26,10 +26,11 @@ const ORDER = {
   milestone: (st, rm, opts) => [
     ...(opts.milestone && opts.milestone !== st.milestone ? [`지금 시작 전 마일스톤은 ${st.milestone} 입니다 (${opts.milestone} 아님)`] : []),
     ...(rm?.ms.some((x) => x.id === st.milestone) ? [] : [`기획서 마일스톤 지도에 ${st.milestone ?? '해당 마일스톤'} 이(가) 없습니다`]),
-    ...startProblems(st.milestone, rm)
+    ...startProblems(st.milestone, rm),
+    ...(auditOf(st, rm) && !auditOf(st, rm).must ? [`감사 기록 ${auditOf(st, rm).rel} 이 없거나 읽지 못합니다. 감사가 끝나야 ${st.milestone} 를 시작합니다 ({"must":[{"what","where","repro"}],"nice":[]} 꼴)`] : [])
   ],
-  // 머리줄만 있는 빈 step 표를 "모두 끝남"으로 넘기지 않는다. 표가 아예 없을 때는 보지 않는다. 마지막 리뷰의 must 는 하나하나 고침·미룸이 적혀야 한다(review-must).
-  check: (st) => [...(readPlan(st.milestone)?.rows.length === 0 ? [`docs/plan/${st.milestone}.md 에 step 줄이 없습니다 (step 표를 먼저 채우세요)`] : []), ...(partOff('review-must') ? [] : reviewProblems(st))]
+  // 머리줄만 있는 빈 step 표를 "모두 끝남"으로 넘기지 않는다. 표가 아예 없을 때는 보지 않는다. 마지막 리뷰(와 이 마일스톤이 보강하는 감사)의 must 는 하나하나 고침·미룸이 적혀야 한다(review-must).
+  check: (st) => [...(readPlan(st.milestone)?.rows.length === 0 ? [`docs/plan/${st.milestone}.md 에 step 줄이 없습니다 (step 표를 먼저 채우세요)`] : []), ...(partOff('review-must') ? [] : mustProblems(st))]
 }
 function closeNeeds(st, rm, opts) {
   const content = stepsDoneProblems(st)
