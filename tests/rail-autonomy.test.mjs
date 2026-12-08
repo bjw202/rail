@@ -266,6 +266,7 @@ function workerRoot(fake = {}) {
 const fakeCodex = (root) => (put(root, 'bin-codex/codex', ''), put(root, 'bin-codex/codex.cmd', ''), path.join(root, 'bin-codex'))
 const sub = (calls, a, b) => calls.filter((c) => c[0] === a && c[1] === b)
 const opt = (c, k) => c[c.indexOf(k) + 1]
+const CX = 'codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false'
 
 describe('worker start / done', () => {
   test('worker start 는 리더 창을 좌우로 나눠 Claude 를 띄우고, 이름·준비·일 맡기기를 부른 뒤 worker_start 를 남긴다', () => {
@@ -303,19 +304,24 @@ describe('worker start / done', () => {
     assert.equal(new Set(starts.map((e) => e.terminal)).size, 2)
   })
 
-  test('Codex 는 업데이트 안내를 끄는 인자를 붙인다', () => {
+  test('Codex 는 업데이트 안내를 끄는 인자와 설정 codex 의 모델·생각 깊이(없으면 gpt-6.2-sol·medium)를 붙이고, 빈 값이면 그 인자를 뺀다', () => {
     const { root, orca } = workerRoot()
     ok(run(root, ['step-start', 'M0-1'], orca.env))
-    const r = run(root, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'test'], { ...orca.env, PATH: fakeCodex(root) })
-    ok(r)
-    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[0], '--command'), 'codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false')
+    ok(run(root, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'test'], { ...orca.env, PATH: fakeCodex(root) }))
+    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[0], '--command'), `${CX} -m gpt-6.2-sol -c model_reasoning_effort=medium`)
+    const cfg = JSON.parse(readFileSync(path.join(root, '.rail/config.json'), 'utf8'))
+    writeFileSync(path.join(root, '.rail/config.json'), JSON.stringify({ ...cfg, codex: { model: '', effort: 'high' } }))
+    ok(run(root, ['step-start', 'M0-2a'], orca.env))
+    ok(run(root, ['worker', 'start', 'M0-2a', '--agent', 'codex', '--role', 'check'], { ...orca.env, PATH: fakeCodex(root) }))
+    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[1], '--command'), `${CX} -c model_reasoning_effort=high`)
   })
 
   test('작업자 명령은 Windows 면 PowerShell, 그 밖은 sh 문법으로 쓴다(환경 변수 앞붙임, 따옴표, cd)', async () => {
     const { agentCommand } = await import('../scripts/lib/workers.mjs')
     assert.equal(agentCommand('claude', "M0-1 it's", true, { win: false, cd: '/w/rail-M0-1' }), `cd '/w/rail-M0-1' && RAIL_ALLOW_TEST_EDIT=1 claude --model opus --dangerously-skip-permissions --name 'M0-1 it'\\''s'`)
     assert.equal(agentCommand('claude', "M0-1 it's", true, { win: true, cd: 'C:\\w\\rail-M0-1' }), `cd 'C:\\w\\rail-M0-1'; $env:RAIL_ALLOW_TEST_EDIT='1'; claude --model opus --dangerously-skip-permissions --name 'M0-1 it''s'`)
-    assert.equal(agentCommand('codex', 'x', false, { win: true }), 'codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false')
+    assert.equal(agentCommand('codex', 'x', false, { win: true }), CX)
+    assert.equal(agentCommand('codex', 'x', false, { win: true, codex: { model: 'gpt-6.2-sol', effort: 'medium' } }), `${CX} -m gpt-6.2-sol -c model_reasoning_effort=medium`)
   })
 
   test('작업자 모델은 workerModels 의 역할 → default → opus 순으로 고르고, 셸에 위험한 값은 따옴표로 싼다', async () => {
@@ -347,7 +353,7 @@ describe('worker start / done', () => {
     ok(run(root, ['step-start', 'M0-2a'], orca.env))
     const c = run(root, ['worker', 'start', 'M0-2a', '--agent', 'codex', '--role', 'check'], { ...orca.env, PATH: fakeCodex(root) })
     ok(c)
-    assert.equal(opt(sub(orca.calls(), 'terminal', 'split')[1], '--command'), 'codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false')
+    assert.match(opt(sub(orca.calls(), 'terminal', 'split')[1], '--command'), /^codex --dangerously-bypass-approvals-and-sandbox (?!.*--permission-mode)/)
     assert.doesNotMatch(c.out, /권한 /)
     assert.equal('permission' in events(root).filter((e) => e.event === 'worker_start')[1], false)
   })

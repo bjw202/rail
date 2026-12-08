@@ -4,7 +4,7 @@ import path from 'node:path'
 import { ROOT, WIN, fail, gitIn, lastLines, out, read, unquote } from './core.mjs'
 import { isTestPath } from '../../hooks/lib.mjs'
 import { readCheck } from './check.mjs'
-import { autonomyOn, workerModel, workerPermission } from './config.mjs'
+import { autonomyOn, codexModel, workerModel, workerPermission } from './config.mjs'
 import { isOrcaWorker, isSettled, orca } from './orca.mjs'
 import { isActive, isDone, readPlan } from './plan.mjs'
 import { RULES_MARK, rulesText } from './rules.mjs'
@@ -71,12 +71,12 @@ export function chooseSplit(layout, leader, workerTerms) {
 // Orca 창에 넣는 작업자 명령. 셸 문법이 다르므로 Windows 는 PowerShell(5.1·7), 그 밖은 sh 계열(bash·zsh)로 쓴다.
 // 작업자는 무인 진행을 위해 권한 확인을 끄고 뜬다(README "안전장치"). 정책이 끄기를 막은 PC 의 Claude 작업자는 auto 모드로 뜬다(config.mjs workerPermission).
 export const shq = (s, win = WIN) => (win ? `'${String(s).replace(/'/g, "''")}'` : `'${String(s).replace(/'/g, `'\\''`)}'`)
-// testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1).
-export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', permission = 'skip' } = {}) {
+// testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1). codex: Codex 작업자의 { model, effort }(config.mjs codexModel), 빈 값은 넘기지 않는다.
+export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', permission = 'skip', codex = {} } = {}) {
   const v = testEdit === true ? '1' : Array.isArray(testEdit) && testEdit.length ? shq(testEdit.join(','), win) : null
-  const pre = `${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`
-  if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false`
-  return `${pre}claude --model ${/^[\w.-]+$/.test(model) ? model : shq(model, win)} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
+  const [pre, arg] = [`${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`, (s) => (/^[\w.=-]+$/.test(s) ? s : shq(s, win))]
+  if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false${codex.model ? ` -m ${arg(codex.model)}` : ''}${codex.effort ? ` -c ${arg(`model_reasoning_effort=${codex.effort}`)}` : ''}`
+  return `${pre}claude --model ${arg(model)} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
 }
 const EXT = WIN ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : ['']
 export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).some((d) => d && EXT.some((x) => fs.existsSync(path.join(d, bin + x))))
@@ -119,10 +119,11 @@ export function workName(step, role, spec, given) {
 }
 
 // Orca 방식(worker-start --agent): 창을 나누지 않고 Orca 가 작업자를 띄운다. 지시서 끝에 완료 보고 한 줄을 붙인다(Orca 방식 작업자가 보고 없이 멈춘 일이 있었다).
-// 창 핸들은 영수증(없으면 worker-show)에서 남긴다: 작업자 세션을 리더로 적지 않고(session.mjs), 시험 잠금 훅이 이 핸들로 기록의 허락을 찾는다. 권한 옵션은 넘어가지 않는다.
+// 창 핸들은 영수증(없으면 worker-show)에서 남긴다: 작업자 세션을 리더로 적지 않고(session.mjs), 시험 잠금 훅이 이 핸들로 기록의 허락을 찾는다. 권한 옵션은 넘어가지 않는다. Orca 는 --effort 에 --model 을 요구해 Codex 모델이 비면 effort 도 뺀다.
 function agentStart(agent, role, p, wt) {
   if (!read(p.spec).includes('## 끝내기 (레일이 붙임)')) fs.appendFileSync(p.spec, '\n\n## 끝내기 (레일이 붙임)\n- 일을 마치면(실패여도) Orca 안내문에 적힌 `orca orchestration send --type worker_done ... --outcome succeeded|failed` 완료 보고를 한 번 보내고 차례를 끝낸다. 보내지 않으면 리더가 이 일을 닫지 못한다.\n')
-  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : []), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
+  const cx = codexModel()
+  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : cx.model ? ['--model', cx.model, ...(cx.effort ? ['--effort', cx.effort] : [])] : []), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
   const [d, re] = [findIn(ws.json, 'dispatchId', /^ctx_/), /^\w+_[\w-]+$/]
   return { ws, term: findIn(ws.json, 'terminal', re) ?? (d ? findIn(orca(['orchestration', 'worker-show', '--dispatch', d, '--json'], 30_000).json, 'terminal', re) : null) }
 }
@@ -201,7 +202,7 @@ export function workerStart(steps, flags, usage) {
     // 리더가 Orca 작업자면 창을 나누지 않고 처음부터 Orca 방식으로 띄운다(Orca 는 작업자의 --terminal 을 거절한다).
     let [term, via, ws, how, trust, newTab] = [null, 'worker start', null, '리더가 Orca 작업자라 처음부터 Orca 방식으로 띄움', null, false]
     if (!asWorker) {
-      const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission })
+      const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission, codex: codexModel() })
       // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
       const made = withLock(() => {
         const st = loadState()

@@ -236,6 +236,7 @@ cd C:\projects\my-app; rail-install
 | `isolation` | `shared`(모두 한 폴더) 또는 `worktree`(만드는 작업자마다 git worktree). 사람만 바꿈 | `shared` |
 | `worktreeDir` | worktree 를 만들 폴더 | `~/orca/workspaces/<레포 폴더 이름>` |
 | `codexRoles` | Codex 로 띄울 역할 | `["final-review"]` |
+| `codex` | Codex 작업자의 모델과 생각 깊이. 창 나누기 방식은 `codex -m <model> -c model_reasoning_effort=<effort>`, Orca 방식은 `--model <model> --effort <effort>` 로 넘깁니다. 빈 문자열 `""` 로 적은 값은 넘기지 않아 그 컴퓨터의 `~/.codex/config.toml` 을 따릅니다(Orca 방식은 모델이 비면 생각 깊이도 넘기지 않습니다) | `{"model": "gpt-6.2-sol", "effort": "medium"}` |
 | `audit` | 큰 단계 감사. `{"everyMilestones": 3, "afterRisky": true}` 이면 세 마일스톤마다와 지도 줄에 `(위험)` 이 붙은 마일스톤을 닫은 뒤, 그 일에 관여하지 않은 감사자가 읽기 전용으로 봅니다. 감사 기록 `.rail/review/<Mx>-audit.json` 이 들어와야 다음 마일스톤을 시작하고, 그 must 는 다음 표의 보강 줄로 고치거나 미룹니다. 감사자는 Codex 이고, `workerModels` 에 `"audit"` 을 적으면 그 Claude 모델입니다 | 없음(꺼짐) |
 | `coordinatorMay` | 리더가 Orca 조정자의 작업자로 돌 때, 조정자가 주인 대신 답해도 되는 질문. `start`(step 표 시작 승인), `test-edit`(잠긴 시험 고치기 허락)만 넣을 수 있고, 레일이 Orca 로 올리는 질문 끝에 "[조정자가 답해도 됩니다]" 를 붙입니다. 그 밖의 질문은 늘 "[주인 판단이 필요합니다…]" 입니다 | `[]`(위임 없음) |
 | `workerModels` | 작업자 역할별 Claude 모델. 예 `{"default": "opus", "check": "sonnet"}`. 역할 → `default` → `opus` 순으로 찾습니다. Codex 작업자에는 쓰지 않습니다 | 없음(모두 `opus`) |

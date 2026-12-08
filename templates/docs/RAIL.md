@@ -32,7 +32,7 @@
 | 늘 지킬 원칙을 정할 때 | "앞으로 맥에서만 되는 고침은 하지 마." → 리더가 `CLAUDE.md` 에 넣을 꼭 지킬 줄과 그것을 지키는 시험을 제안하고, 승인하면 넣습니다 |
 
 ## 마지막 리뷰는 누가
-만든 쪽과 다른 시각 하나가 봅니다. 기본은 Codex 이고, 바꾸려면 `.rail/config.json` 의 `codexRoles` 에서 `"final-review"` 를 빼고 `workerModels` 에 `"final-review": "<Claude 모델>"` 을 적습니다.
+만든 쪽과 다른 시각 하나가 봅니다. 기본은 Codex 이고, 바꾸려면 `.rail/config.json` 의 `codexRoles` 에서 `"final-review"` 를 빼고 `workerModels` 에 `"final-review": "<Claude 모델>"` 을 적습니다. Codex 작업자는 모델 `gpt-6.2-sol`, 생각 깊이 `medium` 으로 뜹니다. 바꾸려면 `.rail/config.json` 에 `"codex": { "model": "…", "effort": "…" }` 를 적고, 빈 문자열로 두면 그 컴퓨터의 Codex 설정을 따릅니다.
 
 큰 단계 감사는 기본으로 꺼져 있습니다. `.rail/config.json` 에 `"audit": { "everyMilestones": 3, "afterRisky": true }` 를 적으면, 세 마일스톤마다와 지도 줄에 `(위험)` 이 붙은 마일스톤을 닫은 뒤 그 일에 관여하지 않은 감사자(기본 Codex, `workerModels` 에 `"audit"` 을 적으면 그 Claude 모델)가 읽기 전용으로 봅니다. 감사 기록 `.rail/review/<Mx>-audit.json` 이 들어와야 다음 마일스톤이 시작되고, 그 must 는 다음 마일스톤 표의 보강 줄로 고치거나 미룹니다.
 
