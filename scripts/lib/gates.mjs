@@ -30,7 +30,7 @@ const ORDER = {
     ...(auditOf(st, rm) && !auditOf(st, rm).must ? [`감사 기록 ${auditOf(st, rm).rel} 이 없거나 읽지 못합니다. 감사가 끝나야 ${st.milestone} 를 시작합니다 ({"must":[{"what","where","repro"}],"nice":[]} 꼴)`] : [])
   ],
   // 머리줄만 있는 빈 step 표를 "모두 끝남"으로 넘기지 않는다. 표가 아예 없을 때는 보지 않는다. 마지막 리뷰(와 이 마일스톤이 보강하는 감사)의 must 는 하나하나 고침·미룸이 적혀야 한다(review-must).
-  check: (st) => [...(readPlan(st.milestone)?.rows.length === 0 ? [`docs/plan/${st.milestone}.md 에 step 줄이 없습니다 (step 표를 먼저 채우세요)`] : []), ...(partOff('review-must') ? [] : mustProblems(st))]
+  check: (st) => [...(readPlan(st.milestone)?.rows.length === 0 ? [`docs/plan/${st.milestone}.md 에 step 줄이 없습니다 (step 표를 먼저 채우세요)`] : []), ...mustProblems(st)]
 }
 function closeNeeds(st, rm, opts) {
   const content = stepsDoneProblems(st)

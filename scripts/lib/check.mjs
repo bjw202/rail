@@ -4,6 +4,7 @@ import path from 'node:path'
 import { loadConfig } from './config.mjs'
 import { F, ROOT, gitIn, isGitTop, read } from './core.mjs'
 import { readSheet } from './docs.mjs'
+import { partOff } from './parts.mjs'
 import { isDone, readPlan } from './plan.mjs'
 import { readEvents } from './state.mjs'
 import { openWorkers } from './workers.mjs'
@@ -77,13 +78,13 @@ const said = (v) => typeof v === 'string' && v.trim()
 export function reviewProblems(st, r = finalReview(st.milestone), what = '마지막 리뷰') {
   if (!r) return []
   if (!r.must) return [`${what} 기록 ${r.rel} 이 없거나 읽지 못합니다 ({"must":[{"what","where","repro"}],"nice":[]} 꼴)`]
-  const done = new Set([...readPlan(st.milestone).rows.filter((x) => isDone(x.status)).map((x) => x.step), ...readEvents().filter((e) => e.milestone === st.milestone && e.event === 'worker_closed').map((e) => e.step)])
+  const done = new Set([...(readPlan(st.milestone)?.rows ?? []).filter((x) => isDone(x.status)).map((x) => x.step), ...readEvents().filter((e) => e.milestone === st.milestone && e.event === 'worker_closed').map((e) => e.step)])
   const fixed = (x) => { const [, s, c] = String(x?.fixed ?? '').match(/(M\d+-[\w-]+)\s+([0-9a-f]{7,40})\b/i) ?? []; return done.has(s) && (!isGitTop() || gitIn(['cat-file', '-e', `${c}^{commit}`]).ok) }
   const open = r.must.map((x, i) => [x, i]).filter(([x]) => !said(x?.deferred) && !fixed(x))
   return open.length ? [`${what} ${r.step} 의 must ${open.length}건이 처리되지 않았습니다(${open.map(([x, i]) => `#${i + 1} ${String(x?.what ?? '').slice(0, 40)}`).join(' / ')}). ${r.rel} 의 그 must 에 "fixed": "<고친 step> <커밋>"(끝난 step 이나 닫힌 고침 작업자, 있는 커밋) 또는 "deferred": "<까닭 한 줄, 주인 장면 질문에 보임>" 을 적는다`] : []
 }
-// 마지막 리뷰의 must 와, 이 마일스톤이 보강하는 감사의 must 를 함께 본다(장면 확인 관문과 status).
-export const mustProblems = (st) => [...reviewProblems(st), ...reviewProblems(st, auditOf(st), '감사')]
+// 마지막 리뷰의 must(부품 review-must 를 끄면 건너뜀)와, 이 마일스톤이 보강하는 감사의 must(감사는 자기 설정으로 켠다)를 함께 본다(장면 확인 관문과 status).
+export const mustProblems = (st) => [...(partOff('review-must') ? [] : reviewProblems(st)), ...reviewProblems(st, auditOf(st), '감사')]
 export const deferredText = (m, st = null) => {
   const d = [...(finalReview(m)?.must ?? []), ...((st && auditOf(st)?.must) ?? [])].filter((x) => said(x?.deferred))
   return d.length ? `\n마지막 리뷰의 꼭 고칠 것 가운데 고치지 않고 미룬 ${d.length}건입니다:\n${d.map((x) => `- ${x.what} — 미룬 까닭: ${x.deferred}`).join('\n')}` : ''

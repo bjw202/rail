@@ -250,6 +250,8 @@ export function workerStart(steps, flags, usage) {
     }
     if (asWorker || trust) [{ ws, term }, via, permission] = [agentStart(agent, role, p, wt), 'orca-agent', null]
     ws ??= orca(['orchestration', 'worker-start', '--spec-file', p.spec, '--terminal', term, '--worktree', 'current', '--task-title', p.name, '--json'], 120_000)
+    // 작업자 판별을 놓쳤어도(목록이 다른 Run 으로 좁혀지는 등) Orca 가 작업자의 --terminal 을 거절하면 그 창을 닫고 Orca 방식으로 한 번 다시 띄운다.
+    if (via !== 'orca-agent' && /omit --on and --terminal/.test(ws.text)) orca(['terminal', 'close', '--terminal', term, '--json'], 30_000), ([{ ws, term }, via, permission, how] = [agentStart(agent, role, p, wt), 'orca-agent', null, '리더가 Orca 작업자라 --terminal 이 거절돼 창을 닫고 Orca 방식으로 다시 띄움'])
     const dispatch = findIn(ws.json, 'dispatchId', /^ctx_/)
     if (!ws.ok || !dispatch) {
       // 일을 맡기지 못한 창은 그 창 하나만 닫는다(Orca 방식은 닫을 창이 없다).
@@ -257,7 +259,7 @@ export function workerStart(steps, flags, usage) {
       failed++
       undo()
       appendLog('worker_start_failed', loadState(), { step: p.step, agent, role, terminal: term, ...(trust ? { stage_failed: 'trust', error: trust, relaunch_error: why } : { stage_failed: 'worker-start', error: why }), ...(c ? { pane_closed: c.ok } : {}) })
-      out(`[작업자 실패] ${p.step}: ${trust ? `작업자 창이 "이 폴더를 믿습니까?" 화면에 멈췄습니다 (Orca: ${trust}). 창을 닫고 Orca 방식으로 다시 띄웠으나 실패했습니다(${why}). 레일은 믿음을 대신 고르지 않습니다. 주인이 리더 Claude 를 그 폴더(${wt?.worktree ?? ROOT})에서 한 번 열어 믿게 한 뒤 다시 worker start 합니다. 주인에게 이 줄을 그대로 전한다.` : `일을 맡기지 못했습니다 (${why}).${c ? ` 창 ${term} 은 ${c.ok ? '닫았습니다' : `닫지 못했습니다(${c.error})`}.` : ''}${/omit --on and --terminal/.test(ws.text) ? ' 리더 자신이 작업자라서 --terminal 을 쓸 수 없습니다. 코디네이터에게 알리세요.' : ''}`}`)
+      out(`[작업자 실패] ${p.step}: ${trust ? `작업자 창이 "이 폴더를 믿습니까?" 화면에 멈췄습니다 (Orca: ${trust}). 창을 닫고 Orca 방식으로 다시 띄웠으나 실패했습니다(${why}). 레일은 믿음을 대신 고르지 않습니다. 주인이 리더 Claude 를 그 폴더(${wt?.worktree ?? ROOT})에서 한 번 열어 믿게 한 뒤 다시 worker start 합니다. 주인에게 이 줄을 그대로 전한다.` : `일을 맡기지 못했습니다 (${why}).${c ? ` 창 ${term} 은 ${c.ok ? '닫았습니다' : `닫지 못했습니다(${c.error})`}.` : ''}`}`)
       continue
     }
     withLock(() => {

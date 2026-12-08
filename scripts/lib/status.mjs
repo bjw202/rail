@@ -152,7 +152,7 @@ export function describe(st) {
       else if (reopened(st))
         next = `고칠 줄 더하기 — ${reopened(st)}. docs/plan/${m}.md 에 항목마다 맡는 쪽 "고침" 줄(완료 기준 = 그 항목이 리허설에서 통과)을 더하고 step-start${deviceProblems(st, { role: '고침' }).map((p) => `. 먼저: ${p}`).join('')}`
       else {
-        const [vs, rp, nx] = [verifyStatus(st), partOff('review-must') ? [] : mustProblems(st), pendingClose(st, rm).next]
+        const [vs, rp, nx] = [verifyStatus(st), mustProblems(st), pendingClose(st, rm).next]
         next = rp.length ? `${m} step 이 모두 끝났습니다. 먼저 ${rp[0]}. 고칠 것은 표에 고침 줄을 더한다` : vs.problems.length ? `${m} step 이 모두 끝났습니다. 먼저 바깥 정답 검증기 — ${vs.problems[0]}. 실패하면 고칠 step 을 표에 더한다` : `${m} step 이 모두 끝났습니다. ${autonomyOn() && nx && !st.gates.plan_approved?.[nx] && !startProblems(nx, rm).length ? `자율 모드이고 ${nx} 착수 전 결정이 끝났으니, 주인이 자리를 비우기 전에 ${nx} step 표 초안을 파일로 쓰지 말고 대화에 보여 준다(답을 기다리며 멈추지 않는다. 승인 전에 docs/plan/${nx}.md 를 쓰면 status 가 관문 위반으로 알린다). 주인이 승인한 턴에 docs/plan/${nx}.md 를 써서 바로 plan approve ${nx} --said "<주인 말>" 로 남긴다(주인이 직접 말했을 때만. 승인돼 있어야 리허설 통과 뒤 장면 판정을 기다리지 않고 넘어간다). ` : ''}장면 확인으로 넘어갑니다 (advance check)`
         skill = 'rail'
       }

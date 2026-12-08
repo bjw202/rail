@@ -75,7 +75,7 @@ describe('① 중간 마일스톤 기획', () => {
 })
 
 // 가짜 Orca: 부른 인자를 calls.jsonl 에 남긴다. split 이 시간 초과로 실패하고(retry 도), terminal list 에 그 사이 생긴 창이 보인다.
-function fakeOrca(root, { split = 'timeout', create = 'ok', wait = {}, orphan = { handle: 'term_orphan', leafId: 'leafX' }, agentStart = 'ok' } = {}) {
+function fakeOrca(root, { split = 'timeout', create = 'ok', wait = {}, orphan = { handle: 'term_orphan', leafId: 'leafX' }, agentStart = 'ok', terminalStart = 'ok' } = {}) {
   const f = path.join(root, 'fake-orca.mjs')
   put(root, 'fake-orca.mjs', `#!/usr/bin/env node
 import { appendFileSync } from 'node:fs'
@@ -90,7 +90,7 @@ else if (x === 'terminal' && y === 'create') ${create === 'ok' ? "say({ ok: true
 else if (x === 'terminal' && y === 'wait') say({ ok: true, result: { handle: a[a.indexOf('--terminal') + 1], condition: 'tui-idle', satisfied: true, status: 'running', ...${JSON.stringify(wait)} } })
 else if (x === 'terminal') say({ ok: true, result: {} })
 else if (y === 'worker-start' && a.includes('--agent')) ${agentStart === 'ok' ? "say({ ok: true, result: { dispatchId: 'ctx_agent1', terminal: 'term_agent1' } })" : "{ say({ ok: false, error: { message: 'agent start refused' } }); process.exit(1) }"}
-else if (y === 'worker-start') say({ ok: true, result: { dispatchId: 'ctx_' + a[a.indexOf('--terminal') + 1].slice(5) } })
+else if (y === 'worker-start') ${terminalStart === 'ok' ? "say({ ok: true, result: { dispatchId: 'ctx_' + a[a.indexOf('--terminal') + 1].slice(5) } })" : "{ say({ ok: false, error: { message: 'A worker starts helpers in a new agent on this host; omit --on and --terminal. No effects were applied.' } }); process.exit(1) }"}
 else if (y === 'worker-show') say({ ok: true, result: { state: 'succeeded', stage: 'settled' } })
 else if (y === 'worker-read' || y === 'worker-release') say({ ok: true, result: {} })
 else process.exit(2)
@@ -204,6 +204,14 @@ describe('③-1 리더가 Orca 작업자일 때', () => {
     ok(run(rv, ['worker', 'start', 'M0-1', '--agent', 'codex', '--role', 'final-review'], { ...c.env, PATH: path.join(rv, 'bin-codex') }))
     const [b] = c.calls().filter((x) => x[1] === 'worker-start')
     assert.ok(b.includes('--agent') && b[b.indexOf('--agent') + 1] === 'codex' && !b.includes('--model') && !b.includes('--terminal'), 'Codex 에는 Claude 모델을 넘기지 않는다')
+  })
+  test('작업자로 알아보지 못했어도 Orca 가 --terminal 을 거절하면 그 창을 닫고 Orca 방식으로 한 번 다시 띄운다', () => {
+    const root = workerRepo()
+    const o = fakeOrca(root, { split: 'ok', terminalStart: 'refuse' })
+    ok(start(root, o.env))
+    assert.deepEqual(closedTerms(o.calls), ['term_split1'])
+    assert.equal(o.calls().filter((c) => c[1] === 'worker-start' && c.includes('--agent')).length, 1)
+    assert.equal(events(root).findLast((e) => e.event === 'worker_start').via, 'orca-agent')
   })
   test('Orca 방식 띄우기가 실패하면 닫을 창 없이 실패로 적는다', () => {
     const root = workerRepo()

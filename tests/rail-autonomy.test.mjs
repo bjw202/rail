@@ -399,7 +399,7 @@ describe('worker start / done', () => {
     ok(run(root, ['step-start', 'M0-1'], orca.env))
     const r = run(root, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'test'], orca.env)
     assert.equal(r.code, 1)
-    assert.match(r.out, /코디네이터에게 알리세요/)
+    assert.match(r.out, /일을 맡기지 못했습니다/)
     assert.equal(sub(orca.calls(), 'terminal', 'close').length, 1)
     assert.deepEqual(orca.layout(), { type: 'terminal', handle: 'term_leader', title: '리더' })
     assert.ok(names(root).includes('worker_start_failed'))
