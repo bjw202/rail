@@ -3,6 +3,7 @@
 // 사람 답을 기다리는 동안의 마무리 검사, 시각만 다른 실패는 같은 지문.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { filePrefixes, filesClash } from '../scripts/lib/plan.mjs'
 import { denied, events, git, makeRepo, put, rail, runHook, state, tmp } from './helpers.mjs'
 
 const HEAD = '| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |\n|---|---|---|---|---|---|---|\n'
@@ -50,6 +51,11 @@ describe('독립된 step 동시 진행', () => {
     ok(rail(root, 'step-start', 'M0-3'))
   })
 
+  test('"고쳐도 되는 파일" 칸의 괄호 설명은 경로와 떼어 읽어, 괄호 붙은 파일도 겹침에 든다', () => {
+    assert.deepEqual(filePrefixes('src/main/tabs.mjs(보류 줄 밖, 대화 상자 자리), src/a.mjs'), ['src/main/tabs.mjs', 'src/a.mjs'])
+    assert.deepEqual(filePrefixes('`src/b.mjs` (docs/x.md 참고, v1.2) src/c.mjs（전각, 설명）'), ['src/b.mjs', 'src/c.mjs'])
+    assert.ok(filesClash(filePrefixes('src/main/tabs.mjs(보류 줄 밖)'), filePrefixes('`src/main/tabs.mjs` (탭 줄)')))
+  })
 })
 
 describe('열린 질문 바꿔 묻기', () => {

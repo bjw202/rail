@@ -61,10 +61,10 @@ export function parseWaits(cell) {
   return [...new Set(t.match(/M\d+-\w+/g) ?? [])]
 }
 export const waitsOf = (plan, row) => row.waits ?? plan.rows.slice(0, plan.rows.indexOf(row)).map((r) => r.step)
-// "고쳐도 되는 파일" 칸의 경로 접두어. 글롭(*, ?, {, [)은 그 앞까지만 본다: "tests/m5-*.mjs" → "tests/m5-", "src/**" → "src/".
+// "고쳐도 되는 파일" 칸의 경로 접두어. 글롭(*, ?, {, [)은 그 앞까지만 본다: "tests/m5-*.mjs" → "tests/m5-", "src/**" → "src/". 괄호 설명은 떼어 버린다.
 export function filePrefixes(cell) {
   return String(cell ?? '')
-    .replace(/`/g, ' ')
+    .replace(/`|[(（][^)）]*[)）]/g, ' ')
     .split(/[,\s;、]+/)
     .filter((t) => /^[\w.@~+\-/*?{}[\]]+$/.test(t) && /[/.*]/.test(t) && !/^\.+$/.test(t))
     .map((t) => t.replace(/^\.\//, '').split(/[*?{[]/)[0])

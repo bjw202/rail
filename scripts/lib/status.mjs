@@ -62,7 +62,7 @@ const beforeClose = (sh, m, st) => {
   return `먼저 ${fixCountLine(m, sh)}${living}${folding}${scenes}CLAUDE.md "## 코드 지도" 를 이번까지 만든 코드에 맞게 ${!map.trim() || /<[^>]+>/.test(map) ? '만든다' : '덧붙이지 않고 영역별로 다시 쓴다'}(영역마다 맡은 일 한 줄과 상세 파일 .claude/rules/<영역>.md, 자료 길 하나, 깨면 안 되는 약속, 15줄 안쪽, 까닭은 결정 번호만). 영역 상세(종류 목록, 같은 일을 하는 길이 둘이면 그 둘, 그 폴더를 만질 때만 필요한 규칙)는 .claude/rules/<영역>.md(머리말 paths: 에 glob, 쓰기가 권한에 막히면 주인에게 묻거나 그 폴더의 CLAUDE.md)에 두고, 이번 변경에 닿은 .claude/rules 파일도 paths 까지 지금 코드에 맞춘다. CLAUDE.md 는 모든 세션·작업자가 처음 읽는다. 같은 사실은 한 곳에만 적고 나머지(기획서·코드·규칙 파일)는 가리키며, 명령 옵션 설명은 스크립트 도움말로 옮긴다. 레일이 고쳐서 필요 없어진 배운 규칙, 기계 검사로 바뀐 배운 규칙은 닫을 때 지운다. ${sizeLine(sh)}. 그다음 `
 }
 // 표 승인 질문. 기획서의 "- 걸리는 시험: <파일> — …" 파일이 표의 어느 줄 "고쳐도 되는 파일" 안이면 그 step 의 시험 고치기 허락을 같은 질문에 묶는다.
-const lockedTests = (rm) => (rm?.scenes ?? []).flatMap((s) => s.body.map((l) => l.match(/^\s*[-*]\s*걸리는\s*시험\s*[:：]\s*`?([^\s`,]+)/)?.[1]).filter(Boolean))
+const lockedTests = (rm) => (rm?.scenes ?? []).flatMap((s) => s.body.map((l) => l.match(/^\s*[-*]\s*걸리는\s*시험\s*[:：]\s*`?([^\s`,(（]+)/)?.[1]).filter(Boolean))
 export function startQ(rows, rm) {
   const by = rows.map((r) => [r.step, lockedTests(rm).filter((f) => r.files.some((p) => p && f.startsWith(p)))]).filter(([, fs]) => fs.length)
   return by.length ? `이대로 시작할까요? ${by.map(([s, fs]) => `${s} 에서 시험 고치기도 허락할까요? (걸리는 시험: ${fs.join(', ')})`).join(' ')} (허락하고 시작 / 바꿀 것)` : '이대로 시작할까요? (시작 / 바꿀 것)'
