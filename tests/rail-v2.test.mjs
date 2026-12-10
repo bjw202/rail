@@ -107,8 +107,9 @@ describe('장면 리허설 관문', () => {
     assert.match(bad.err, /본 것 한 줄/)
     assert.match(bad.err, /스크린샷/)
     rehearse(root, 'M0', ITEMS)
-    // 수는 항목 수가 아니라 폴더의 파일 종류별이다(사진 두 장 옆에 글 하나를 둔다).
-    put(root, '.rail/rehearsal/M0/1.txt', '합계 $150.33')
+    // 수는 항목 수가 아니라 폴더의 파일 종류별이다. 사진과 이름이 같은 글(0.txt 옆 0.png)은 사진 설명이라 글로 세지 않는다.
+    put(root, '.rail/rehearsal/M0/0.txt', '0.png 설명')
+    put(root, '.rail/rehearsal/M0/2.txt', '합계 $150.33')
     const ok = rail(root, 'rehearsal-record', 'M0')
     assert.equal(ok.code, 0, ok.err)
     assert.match(ok.out, /통과 1\/2, 사진 2장, 글 1개/)

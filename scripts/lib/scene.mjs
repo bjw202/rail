@@ -40,10 +40,11 @@ export function accepted(st, ev = readEvents().filter((e) => e.milestone === st.
   const after = st.gates.scene_checked?.[st.milestone]?.result === 'fail' ? ev.slice(ev.findLastIndex((e) => e.event === 'scene_check' && !e.milestone_judged) + 1) : []
   return after.some((e) => e.event === 'step_start') ? null : (after.findLast((e) => e.event === 'human_answer' && e.kind === 'decide') ?? null)
 }
-// 리허설 폴더의 증거 파일을 종류별로 센다(항목 수가 아니다. 항목 수를 "스크린샷 N장"으로 적어 여러 번 틀렸다).
+// 리허설 폴더의 증거 파일을 종류별로 센다(항목 수가 아니다. 항목 수를 "스크린샷 N장"으로 적어 여러 번 틀렸다). 사진과 이름(확장자 뺀 부분)이 같은 글은 그 사진의 설명이라 글로 세지 않는다.
 export function shotCount(id, dir = path.join(F.rehearsal, id)) {
   const names = fs.existsSync(dir) ? fs.readdirSync(dir) : []
-  return `사진 ${names.filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f)).length}장, 글 ${names.filter((f) => /\.(txt|log)$/i.test(f)).length}개`
+  const [stem, pics] = [(f) => f.replace(/\.[^.]*$/, ''), names.filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f))]
+  return `사진 ${pics.length}장, 글 ${names.filter((f) => /\.(txt|log)$/i.test(f) && !pics.some((p) => stem(p) === stem(f))).length}개`
 }
 // 사람 답에서 판정(pass/fail/hold)과 본 것을 가른다. 판정은 화자 표시 뒤 첫머리 낱말로만 본다. "본 것:" 뒤가 있으면 그것, 없으면 판정 낱말 뒤의 말.
 export function parseSceneAnswer(text) {
