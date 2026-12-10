@@ -3,7 +3,7 @@
 맨 위가 가장 새 판입니다. 판마다 날짜, 커밋, 무엇이 바뀌었나, 왜, 이미 설치한 레포에 미치는 영향을 적습니다.
 이미 설치한 레포에 새 판을 넣으려면 그 레포에서 `node <레일 저장소>/scripts/install.mjs` 를 다시 칩니다. 레일 파일(`.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `.rail/plan/template.md` 같은 틀, `docs/RAIL.md`)은 새로 쓰이고(레포가 덧붙인 줄은 설치 출력에 보이고 `.rail/install-removed.md` 에 남습니다), `.rail/config.json`·`CLAUDE.md`·기획서·기록은 그대로 둡니다. 그래서 설정을 켜야 하는 변경은 손으로 적어야 합니다.
 
-## 2026-12-10 · 1e42cc4 — 화면 결정은 playground 한 장으로, 기획 승인 때 HTML 기획서 보기
+## 2026-12-10 · 1e42cc4, 29db6c6 — 화면 결정은 playground 한 장으로, 기획 승인 때 HTML 기획서 보기
 
 **무엇이 바뀌었나**
 - 착수 전 결정 안내(`status`)가 둘로 가릅니다. 간격·색·글자 크기·모서리·배치 비율·카드 밀도처럼 손잡이로 정할 수 있는 화면 결정이면 후보 줄 대신 playground 한 장(`.rail/view/D-xx.html`)을 만들어 경로를 보이고 "playground 에서 고른 뒤 아래 문장을 복사해 붙여 주세요" 로 묻습니다(`ask --kind decide`). 답은 주인이 복사해 준 문장이고, 리더가 그 결정 줄에 적습니다. 동작·속도·실제 자료가 있어야 아는 결정만 시제품 카드로 갑니다.
