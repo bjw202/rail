@@ -83,8 +83,9 @@ export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).so
 // 시험 파일처럼 보이는 경로(허락 질문·확인 기록에서 고쳐도 되는 파일을 고른다). .rail/ 의 재현 시험은 뺀다.
 const testPaths = (text) => [...new Set(String(text).match(/[\w.-]+(?:\/[\w.-]+)+|[\w-]+\.(?:test|spec)\.\w+/g) ?? [])].filter((f) => isTestPath(f) && !f.startsWith('.rail/'))
 // 시험 고치기 허락은 파일에 붙는다. 이 마일스톤에서 "시험 고치"(또는 RAIL_ALLOW_TEST_EDIT)가 든 질문에 사람 답의 값(core.mjs answerValue)이 허락이면 질문에 적힌 시험 파일마다 허락이 서고,
-// 거절·보류 답은 그 파일의 허락을 거둔다. 이 작업자에 붙는 파일은 질문이 이 step 이름을 적었으면 그 몫의 파일, 아니면 지시서·표 줄(mention)에 적힌 파일이다(…-fix2 처럼 다른 이름으로 다시 띄워도 따라간다).
-// 그 파일을 들고 뜬 작업자가 ok 로 끝나면 다 쓴 것이고, 열린 작업자가 든 파일은 다른 작업자에 붙지 않는다. 질문이 이 step 을 적어 허락했는데 파일이 없으면 { refused }.
+// 거절·보류 답은 그 파일의 허락을 거둔다. 이 작업자에 붙는 파일은 질문이 이 step 이름을 적었으면 그 몫의 파일이고, 만드는 역할의 지시서·표 줄(mention)에 적힌 파일은
+// 질문이 step 을 적지 않았거나 그 파일을 든 작업자가 이미 떴다가 닫혔을 때만 붙는다(…-fix2 처럼 다른 이름으로 다시 띄워도 따라간다).
+// 그 파일을 들고 뜬 작업자가 ok 로 끝나면(--force 로 닫은 것은 빼고) 다 쓴 것이고, 열린 작업자가 든 파일은 다른 작업자에 붙지 않는다. 질문이 이 step 을 적어 허락했는데 파일이 없으면 { refused }.
 // 사람 허락이 없으면 이번 마일스톤에 생긴 시험(newTestGrant), 그다음 staleTests 가 agent 면 판정 작업자의 판정을 본다(stale.mjs: 허락 또는 { refused }).
 export function testEditGrant(st, step, mention = '') {
   const named = (q) => new RegExp(`(?:^|[^\\w-])${step}(?![\\w-])`).test(q)
@@ -95,14 +96,14 @@ export function testEditGrant(st, step, mention = '') {
     if (e.event === 'human_answer' && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(e.q)) {
       const allow = (e.value ?? answerValue(e.text ?? '', e.q)) === 'allow'
       const own = named(e.q) ? testPaths(new Set(e.q.match(/\bM\d+-[\w-]+/g)).size > 1 ? e.q.split(/(?=\bM\d+-[\w-]+)/).filter(named).join(' ') : e.q) : []
-      for (const f of testPaths(e.q)) allow ? live.set(f, { at: e.t, mine: own.includes(f) }) : live.delete(f)
+      for (const f of testPaths(e.q)) allow ? live.set(f, { at: e.t, mine: own.includes(f), free: !/\bM\d+-[\w-]+/.test(e.q) }) : live.delete(f)
       if (named(e.q)) empty = allow && !own.length ? e.t : null
-    } else if (e.event === 'worker_start' && e.test_edit && e.allowed_by === 'human') held.set(e.step, e.test_files ?? [])
-    else if (e.event === 'worker_done' && e.result === 'ok') for (const f of held.get(e.step) ?? []) live.delete(f)
+    } else if (e.event === 'worker_start' && e.test_edit && e.allowed_by === 'human') held.set(e.step, e.test_files ?? []).get(e.step).forEach((f) => live.has(f) && (live.get(f).free = true))
+    else if (e.event === 'worker_done' && e.result === 'ok' && !e.forced) for (const f of held.get(e.step) ?? []) live.delete(f)
     else if (e.event === 'worker_closed') held.delete(e.step)
   }
   const busy = new Set([...held.values()].flat())
-  const files = [...live].filter(([f, g]) => !busy.has(f) && (g.mine || mention.includes(f)))
+  const files = [...live].filter(([f, g]) => !busy.has(f) && (g.mine || (g.free && mention.includes(f))))
   if (files.length) return { at: files.map(([, g]) => g.at).sort().pop(), by: 'human', files: files.map(([f]) => f) }
   if (empty) return { refused: `사람이 허락한 질문(${empty})에 고칠 시험 파일 경로가 없어 허락하지 않습니다. "${step} 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭) (허락 / 거절 / 보류)" 꼴로 파일을 넣어 다시 묻는다` }
   return newTestGrant(step, ev) ?? staleGrant(st, step, ev)
@@ -172,7 +173,7 @@ export function workerStart(steps, flags, usage) {
       const dup = open.find((w) => w.step === step)
       if (dup) fail(`[작업자] ${step} 에는 닫지 않은 작업자가 있습니다 (창 ${dup.terminal}, 일 ${dup.dispatch}). 먼저 worker done ${step} 으로 닫으세요.`)
       // 한 번에 여러 step 을 띄우면 같은 허락 파일은 앞 작업자에만 붙는다.
-      const grant = testEditGrant(st, step, `${read(spec)} ${row?.cells.join(' ') ?? ''}`)
+      const grant = testEditGrant(st, step, MAKER_ROLES.includes(role) ? `${read(spec)} ${row?.cells.join(' ') ?? ''}` : '')
       if (grant?.by === 'human') (grant.files = grant.files.filter((f) => !taken.has(f))).forEach((f) => taken.add(f))
       return { step, spec, name: workName(step, role, spec, steps.length === 1 ? flags.name : null), grant: grant?.files?.length === 0 ? null : grant }
     })

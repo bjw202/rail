@@ -30,9 +30,9 @@ export function sceneQuestion(st) {
   const acc = accepted(st)
   return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone, st)}${acc ? `\n고치지 않기로 한 것: ${acc.q.split(/[?？]/)[0].slice(0, 80)} → 답 "${acc.text}"` : ''}`
 }
-// 장면 판정 보류: 마지막 리허설 기록 뒤 마지막 장면 답이 보류면 그 답.
+// 장면 판정 보류: 마지막 리허설 기록·되돌림 뒤 마지막 장면 답이 보류면 그 답(판정 대기로 닫지도 않는다, queue.mjs pendingClose).
 export function held(st) {
-  const e = readEvents().findLast((x) => x.milestone === st.milestone && ((x.event === 'human_answer' && x.kind === 'scene') || x.event === 'rehearsal_recorded'))
+  const e = readEvents().findLast((x) => x.milestone === st.milestone && ((x.event === 'human_answer' && x.kind === 'scene') || ['rehearsal_recorded', 'milestone_reopened'].includes(x.event)))
   return e?.verdict === 'hold' ? e : null
 }
 // 알고 감수하기: 지금 판정이 "안 됨"이고 그 뒤 주인의 결정 답(kind decide)이 있고 사이에 step-start 가 없으면 그 답. 장면 판정을 한 번 더 받는다.

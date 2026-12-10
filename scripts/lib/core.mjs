@@ -83,7 +83,7 @@ export function answerValue(text, q = '', given) {
   const head = speaker(text).t.split(/[.,!?;。\n—]/)[0].trim()
   if (/^(?:거절|아니|안\s*(?:돼|되|됨|해)|하지\s*마|다른\s*방법|no(?![a-z]))/i.test(head)) return 'deny'
   if (/^(?:보류|아직|미정|나중|잠깐|모르)/.test(head)) return 'hold'
-  if (/않|말(?:고|아|자)|마(?:세요|라)|없|아니|안\s*(?:돼|되|됨|해)/.test(head)) return null
+  if (/않|말(?:고|아|자)|마(?:세요|라)|없|아니|안\s*(?:돼|되|됨|됩|해|함|할)|못|불가|거절|다른\s*방법/.test(head)) return null
   const k = head.match(/^([A-Z])(?![\w-])/i)?.[1].toUpperCase()
   const picked = !!k && String(q).split(/(?:^|[\s(/·,])(?=[A-Z][\s).:：])/).some((p) => p.startsWith(k) && /^[A-Z][\s).:：]/.test(p) && /시험\s*고치/.test(p))
   return picked || /^(?:허락|고쳐|고치|진행|네|예|응|맞|좋|그래|해|ok|yes)/i.test(head) ? 'allow' : null

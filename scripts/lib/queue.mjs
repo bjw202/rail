@@ -1,6 +1,7 @@
 // 밤샘 자율: 미리 승인한 뒤 마일스톤의 기능 목록(plan approve)과 사람 장면 판정 대기 목록.
 import { deferredText } from './check.mjs'
 import { autonomyOn } from './config.mjs'
+import { held } from './scene.mjs'
 import { fail, now, out } from './core.mjs'
 import { nextOpenMilestone, readSheet, startProblems } from './docs.mjs'
 import { planProblems, readPlan } from './plan.mjs'
@@ -19,7 +20,7 @@ export const brokenScenes = (st) => st.closed.filter((id) => st.gates.scene_chec
 export function pendingClose(st, rm = readSheet()) {
   const rh = st.gates.rehearsed?.[st.milestone]
   const next = nextOpenMilestone({ ...st, closed: [...st.closed, st.milestone] }, rm)
-  const ok = autonomyOn() && rh && !rh.failed?.length && !brokenScenes(st).length && Boolean(next && st.gates.plan_approved?.[next])
+  const ok = autonomyOn() && rh && !rh.failed?.length && !held(st) && !brokenScenes(st).length && Boolean(next && st.gates.plan_approved?.[next])
   const n = ok ? staleList(st).length : 0
   return { ok, next, why: ok ? `리허설 ${rh.pass}/${rh.total} 통과, 다음 ${next} 미리 승인됨${n ? `, 판정으로 고친 시험 ${n}건은 대기 기록에 붙임` : ''}` : null }
 }

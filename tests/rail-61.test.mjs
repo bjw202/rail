@@ -100,16 +100,20 @@ describe('④ 허락은 답 첫머리의 값으로, step 이름이 아니라 파
   const closed = (result) => [ev(3, 'worker_done', 'M5', { step: 'M5-2-fix', result }), ev(4, 'worker_closed', 'M5', { step: 'M5-2-fix' })]
   test('뒤 문장의 "말고" 는 허락을 뒤집지 않고, 첫머리 부정·보류는 허락이 아니다', () => {
     assert.deepEqual(grant(grantRoot(null), 'M5-2-fix'), ['tests/a.test.mjs'])
-    for (const a of ['고치지 마세요', '허락하지 않습니다', '해당 없음', '보류. 내일 다시']) assert.equal(grant(grantRoot(null, a), 'M5-2-fix'), null, a)
+    for (const a of ['고치지 마세요', '허락하지 않습니다', '허락 안 함', '허락 못 합니다', '허락 불가', '그래도 안 됩니다', '고치는 것은 거절합니다', '해당 건은 다른 방법으로 하죠', '해당 없음', '보류. 내일 다시']) assert.equal(grant(grantRoot(null, a), 'M5-2-fix'), null, a)
   })
   test('실패로 닫혀 다른 이름으로 다시 띄우면 지시서에 적힌 허락 파일만 따라가고, 지시서에 없으면 붙지 않는다', () => {
     const r = grantRoot(closed('fail'))
     assert.deepEqual(grant(r, 'M5-2-fix2', '# M5-2-fix2\ntests/a.test.mjs 12줄과 tests/b.test.mjs 를 고친다'), ['tests/a.test.mjs'])
     assert.equal(grant(r, 'M5-3', '# M5-3 다른 일'), null)
+    // 질문이 적은 step 의 작업자가 아직 뜨지 않았으면 다른 작업자 지시서에 그 파일이 있어도 붙지 않는다.
+    assert.equal(grant(grantRoot(null), 'M5-3', 'tests/a.test.mjs 는 건드리지 않는다'), null)
   })
   test('열린 작업자가 든 파일과 잘 끝난 작업자가 쓴 파일은 다시 붙지 않는다', () => {
     assert.equal(grant(grantRoot(), 'M5-2-fix2', 'tests/a.test.mjs'), null)
     assert.equal(grant(grantRoot(closed('ok')), 'M5-2-fix2', 'tests/a.test.mjs'), null)
+    const forced = [ev(3, 'worker_done', 'M5', { step: 'M5-2-fix', result: 'ok', forced: true }), ev(4, 'worker_closed', 'M5', { step: 'M5-2-fix' })]
+    assert.deepEqual(grant(grantRoot(forced), 'M5-2-fix2', 'tests/a.test.mjs'), ['tests/a.test.mjs'], '--force 로 닫은 것은 다 쓴 것이 아니다')
   })
   test('answer --value 가 값이 되고 --by·--via 는 정한 이와 전한 이로 남는다', () => {
     const r = grantRoot(null, '')

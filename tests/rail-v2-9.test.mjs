@@ -290,6 +290,11 @@ describe('③(나) 기능 목록 미리 승인과 장면 판정 대기', () => {
     const root = checkRepo({ rh: PASS, st: { gates: { plan_approved: { M1: { at: 'x', said: '승인' } } } } })
     put(root, 'docs/plan/M1.md', PLAN)
     assert.match(status(root).next, /^장면 판정 대기로 닫기 — 리허설 3\/3 통과, 다음 M1 미리 승인됨/)
+    // 같은 리허설 뒤 사람이 장면 답을 보류했으면 판정 대기로 닫지 않는다.
+    const hold = checkRepo({ rh: PASS, st: { gates: { plan_approved: { M1: { at: 'x', said: '승인' } } } }, log: [line('human_answer', 'M0', { kind: 'scene', q: '장면', text: '아직 됨으로 닫지 않음', verdict: 'hold' })] })
+    put(hold, 'docs/plan/M1.md', PLAN)
+    assert.match(status(hold).next, /^장면 판정 보류/)
+    assert.equal(run(hold, ['advance', 'close']).code, 1)
     const r = run(root, ['advance', 'close'])
     ok(r)
     assert.match(r.out, /M0 를 사람 장면 판정 없이 닫고 판정 대기 목록에 올립니다/)
