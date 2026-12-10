@@ -237,7 +237,7 @@ describe('③(가) 리허설 실패 스스로 고치기', () => {
 
   test('두 번 고친 뒤, 취향·판단 항목이 있으면, 자율 모드가 아니면 사람에게 보인다', () => {
     const twice = [1, 2].map((n) => line('milestone_reopened', 'M0', { self_fix: n, failed: FAIL1.failed }))
-    const human = /^리허설 결과\(스크린샷 2장, 통과 1\/2, 실패 1 먼저\)/
+    const human = /^리허설 결과\(.*통과 1\/2, 실패 1 먼저\)/
     assert.match(status(checkRepo({ rh: FAIL1, log: twice })).next, human)
     const taste = { ...FAIL1, failed: [{ ...FAIL1.failed[0], judge: 'taste' }] }
     assert.match(status(checkRepo({ rh: taste })).next, human)

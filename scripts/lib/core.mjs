@@ -69,6 +69,25 @@ export function unquote(text) {
   const both = head.replace(/\s*["'“”‘’]+$/, '')
   return head !== t || !/["'“”‘’]/.test(both) ? both.trim() : head
 }
+// 답 첫머리의 화자 표시("조정자(주인 위임): …")를 떼어 { by, t } 로 준다. 판정은 그 뒤 첫머리로만 한다.
+export function speaker(text) {
+  const t = unquote(text)
+  const m = t.match(/^(주인|조정자|리더)[^:：\n]{0,20}[:：]\s*/)
+  return { by: m?.[1] ?? null, t: m ? unquote(t.slice(m[0].length)) : t }
+}
+// 사람 답의 값: allow(허락)·deny(거절)·hold(보류). 명시 값(answer --value)이 먼저이고, 없으면 첫 절(첫 마침표·쉼표·줄바꿈·— 앞)의 첫머리 낱말로만 정한다.
+// 첫 절에 부정이 섞이면("A 말고 B", "허락하지 않음") 정하지 않고, 문장 중간 낱말로 뒤집지 않는다. q 의 보기 가운데 "시험 고치"가 적힌 보기의 기호(A 등) 답도 허락이다.
+export const VALUE_KO = { allow: '허락', deny: '거절', hold: '보류' }
+export function answerValue(text, q = '', given) {
+  if (given) return Object.keys(VALUE_KO).find((k) => [k, VALUE_KO[k]].includes(String(given).trim())) ?? null
+  const head = speaker(text).t.split(/[.,!?;。\n—]/)[0].trim()
+  if (/^(?:거절|아니|안\s*(?:돼|되|됨|해)|하지\s*마|다른\s*방법|no(?![a-z]))/i.test(head)) return 'deny'
+  if (/^(?:보류|아직|미정|나중|잠깐|모르)/.test(head)) return 'hold'
+  if (/않|말(?:고|아|자)|마(?:세요|라)|없|아니|안\s*(?:돼|되|됨|해)/.test(head)) return null
+  const k = head.match(/^([A-Z])(?![\w-])/i)?.[1].toUpperCase()
+  const picked = !!k && String(q).split(/(?:^|[\s(/·,])(?=[A-Z][\s).:：])/).some((p) => p.startsWith(k) && /^[A-Z][\s).:：]/.test(p) && /시험\s*고치/.test(p))
+  return picked || /^(?:허락|고쳐|고치|진행|네|예|응|맞|좋|그래|해|ok|yes)/i.test(head) ? 'allow' : null
+}
 export const usd = (n) => `$${(Number(n) || 0).toFixed(2)}`
 export const clock = (iso) => {
   const d = new Date(iso)

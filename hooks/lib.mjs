@@ -51,10 +51,11 @@ export function toRepoRel(root, cwd, p) {
   return caseKey(path.relative(root, canonPath(cwd, p)).split(path.sep).join('/'))
 }
 
-// 잠글 시험 경로인가: tests/**, test/**, fixtures/**(사람이 넣은 시험지), **/__tests__/**, **/*.test.*, **/*.spec.*
+// 잠글 시험 경로인가: tests/**, test/**, fixtures/**(사람이 넣은 시험지), .rail/check/<step>/**(잠긴 재현과 그 도우미, 이름과 상관없이), **/__tests__/**, **/*.test.*, **/*.spec.*
+// .rail/check 의 재현은 시험 고치기 허락으로 열리지 않고(worker start 가 허락 파일에서 뺀다), 바꾸는 길은 rail.mjs retire(물리기) 하나다.
 export function isTestPath(rel) {
   const parts = rel.split('/')
-  if (parts[0] === 'tests' || parts[0] === 'test' || parts[0] === 'fixtures') return true
+  if (parts[0] === 'tests' || parts[0] === 'test' || parts[0] === 'fixtures' || (parts[0] === '.rail' && parts[1] === 'check' && parts.length > 3)) return true
   if (parts.includes('__tests__')) return true
   return /\.(test|spec)\./.test(parts[parts.length - 1] ?? '')
 }

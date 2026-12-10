@@ -1,7 +1,7 @@
 // step 표(docs/plan/Mx.md) 읽기와 검사.
 import fs from 'node:fs'
 import path from 'node:path'
-import { F, fail, read } from './core.mjs'
+import { F, answerValue, fail, read } from './core.mjs'
 import { readEvents } from './state.mjs'
 
 // ---------- step 표 ----------
@@ -124,6 +124,7 @@ export function planViolations(st, allowCurrent) {
 }
 
 // 마일스톤을 닫으려면(장면 관문) step 표가 바르고 모든 step 의 "상태" 칸이 ✅ 여야 한다. 표 검사(planProblems)는 이 관문, 미리 승인(plan approve), status 의 안내, step-start 의 경고가 쓴다.
+const UNRUN = /못\s*돌|미실행|안\s*돌렸|건너뜀/
 export function stepsDoneProblems(st) {
   const plan = readPlan(st.milestone)
   if (plan === null) return [`docs/plan/${st.milestone}.md (step 표)가 없습니다`]
@@ -131,6 +132,10 @@ export function stepsDoneProblems(st) {
   const p = planProblems(plan, st)
   const open = plan.rows.filter((r) => !isDone(r.status))
   if (open.length) p.push(`아직 끝나지 않은 step: ${open.map((r) => r.step).join(', ')} ("상태" 칸이 ✅ 여야 합니다. step-done 으로 채우세요)`)
+  // 끝난 줄의 상태 칸에 미실행 표시(못 돌림 등)가 남았으면 그 step 과 그 표시가 든 질문에 허락 답이 있어야 닫는다(무거운 확인을 묻지 않고 빼고 닫은 일이 있었다).
+  const ok = readEvents().filter((e) => e.event === 'human_answer' && e.milestone === st.milestone && UNRUN.test(e.q) && (e.value ?? answerValue(e.text ?? '', e.q)) === 'allow')
+  for (const r of plan.rows.filter((r) => isDone(r.status) && UNRUN.test(r.status) && !ok.some((e) => e.q.includes(r.step))))
+    p.push(`${r.step} 상태 칸에 미실행 표시("${r.status.match(UNRUN)[0]}")가 남았습니다. 돌리고 표시를 지우거나, ask "${r.step} 의 <확인 이름> 을 못 돌린 채 닫을까요? (허락 / 거절 / 보류)" 로 묻고 허락이면 닫는다`)
   return p
 }
 

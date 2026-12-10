@@ -21,6 +21,16 @@ describe('시험 파일 잠금: 파일 도구', () => {
   test('fixtures/ 의 기존 파일도 잠근다', () => {
     assert.ok(denied(call('Write', { file_path: path.join(repo, 'fixtures/doc.txt'), content: 'z' })))
   })
+  test('.rail/check/<step>/ 의 커밋된 재현은 도우미까지 이름과 상관없이 잠그고, 확인 기록(<step>.json)은 열어 둔다', () => {
+    const r = makeRepo()
+    put(r, '.rail/check/M1-1/fake.mjs', 'x\n')
+    put(r, '.rail/check/M1-1.json', '{}\n')
+    git(r, 'add', '-A')
+    git(r, 'commit', '-q', '-m', 'check')
+    const edit = (f) => runHook('guard-tests.mjs', { hook_event_name: 'PreToolUse', cwd: r, tool_name: 'Edit', tool_input: { file_path: path.join(r, f) } })
+    assert.ok(denied(edit('.rail/check/M1-1/fake.mjs')))
+    assert.equal(denied(edit('.rail/check/M1-1.json')), false)
+  })
   test('새 시험 파일과 일반 소스는 허용한다', () => {
     assert.equal(denied(call('Write', { file_path: path.join(repo, 'tests/new.test.mjs'), content: 'z' })), false)
     assert.equal(denied(call('Edit', { file_path: path.join(repo, 'src/a.mjs') })), false)

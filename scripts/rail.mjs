@@ -3,6 +3,7 @@
 // 종료 코드: 0 통과, 1 관문에 막힘 또는 거절, 2 사용법 오류.
 // 이 파일은 명령을 받아 넘기는 입구다. 하는 일은 lib/ 의 모듈에 한 가지씩 있다(파일마다 맨 위 한 줄이 그 일).
 import { cmdCheck } from './lib/advance.mjs'
+import { cmdRetire } from './lib/check.mjs'
 import { cmdAnswer, cmdAsk } from './lib/ask.mjs'
 import { cmdNext } from './lib/autonomy.mjs'
 import { fail } from './lib/core.mjs'
@@ -56,13 +57,14 @@ const cmds = {
   policy: cmdPolicy,
   plan: cmdPlan,
   verify: cmdVerify,
-  'rehearsal-record': cmdRehearsalRecord
+  'rehearsal-record': cmdRehearsalRecord,
+  retire: cmdRetire
 }
 const args = parseArgs(process.argv.slice(2))
 const name = args.pos.shift()
 if (!cmds[name]) fail(`사용법: rail.mjs <${Object.keys(cmds).join('|')}> ...`, 2)
 // 읽고-고치고-쓰는 명령은 명령 전체가 잠금을 잡는다. worker 는 Orca 를 기다리는 동안 잠금을 놓으려고 스스로 잡는다.
-const LOCKED = new Set(['check', 'advance', 'ask', 'answer', 'scene', 'reopen', 'log', 'step-start', 'step-done', 'policy', 'plan', 'rehearsal-record'])
+const LOCKED = new Set(['check', 'advance', 'ask', 'answer', 'scene', 'reopen', 'log', 'step-start', 'step-done', 'policy', 'plan', 'rehearsal-record', 'retire'])
 if (!['next', 'usage', 'leader', 'precompact'].includes(name)) touchBusy([name, ...args.pos.slice(0, 2)].join(' '))
 if (name !== 'usage') noteRailSize()
 if (LOCKED.has(name)) lock()

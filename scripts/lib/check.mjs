@@ -1,12 +1,13 @@
 // 기능 확인: 기능 줄의 작업자가 끝나면 만들지 않은 새 작업자가 완료 기준을 어기는 경우를 찾는다.
 // 결과는 .rail/check/<step>.json({"must":[...],"nice":[...]}), 재현 시험은 .rail/check/<step>/*.test.mjs(점 폴더라 node --test 가 저절로 돌리지 않는다).
+import fs from 'node:fs'
 import path from 'node:path'
 import { loadConfig } from './config.mjs'
-import { F, ROOT, gitIn, isGitTop, read } from './core.mjs'
+import { F, ROOT, answerValue, fail, gitIn, isGitTop, out, read } from './core.mjs'
 import { readSheet } from './docs.mjs'
 import { partOff } from './parts.mjs'
 import { isDone, readPlan } from './plan.mjs'
-import { readEvents } from './state.mjs'
+import { appendLog, loadState, readEvents } from './state.mjs'
 import { openWorkers } from './workers.mjs'
 
 export const REPEAT_FIX = '같은 약속이 또 깨졌는가 — 이 must 가 기획서 "깨지면 안 되는 것"이나 같은 D-xx 에 걸리고 앞 마일스톤 기록(.rail/check/*.json, .rail/review/*.json)에도 그 약속의 must 가 있었다면, 그 길만 막지 말고 묻는다: 이 약속에 들어오는 길(명령·옵션·별칭·출구)이 몇 개인가, 모두 한 자리를 지나는가? 지키는 자리를 코드 한 곳으로 모으고, 길 목록을 세어 모든 길이 그 자리를 지나는지 보는 시험(새 길이 그 자리를 안 지나면 실패)을 완료 기준에 더한다'
@@ -50,7 +51,7 @@ export function featureHint(st, row, startHint, after, commit = '') {
     building: `작업자의 worker_done 이 오면 ${after(s)} → 확인 step`,
     check: `확인 step — ${c?.error ? `${c.error}. ` : '만든 작업자의 보고에 코드 지도와 다른 구조(새 폴더·모듈, 다른 자료 길)가 있으면 CLAUDE.md "## 코드 지도" 그 줄을 고쳐 이 기능 커밋에 함께 넣는다(리더만 고친다). '}${checkSpec}`,
     checking: `확인 작업자의 worker_done 이 오면 worker done ${s}-check, 그다음 .rail/check/${s}.json 의 must 를 본다`,
-    fix: `고침 step — 확인이 꼭 고칠 것 ${c?.must?.length}건을 냈습니다. 먼저 ${keep}. 그다음 must 목록과 재현 시험 경로를 넣은 .orchestration/${s}-fix-spec.md(완료 기준: node --test '.rail/check/${s}/*.test.mjs' 와 전체 node --test 통과, 재현 시험은 고치지 않고, 고친 뒤 tests/ 의 새 파일로 복사해 검사 명령이 돌게 한다. 같은 것을 보는 시험이 이미 있으면 복사하지 않는다. ${REPEAT_FIX})로 worker start ${s}-fix --agent claude --role fix. must 가 이번 마일스톤에 생긴 시험 파일을 가리키면 worker start 가 묻지 않고 그 작업자에 시험 고치기를 붙인다(그 밖의 잠긴 시험은 지금처럼 사람에게 묻는다)`,
+    fix: `고침 step — 확인이 꼭 고칠 것 ${c?.must?.length}건을 냈습니다. 먼저 ${keep}. 그다음 must 목록과 재현 시험 경로를 넣은 .orchestration/${s}-fix-spec.md(완료 기준: node --test '.rail/check/${s}/*.test.mjs' 와 전체 node --test 통과, 재현 시험은 고치지 않고(설계가 바뀌어 재현이 틀렸으면 worker_done 에 적는다. 리더가 사람 허락 뒤 retire 로 물리고, 물린 *.retired 는 돌지 않는다), 고친 뒤 tests/ 의 새 파일로 복사해 검사 명령이 돌게 한다. 같은 것을 보는 시험이 이미 있으면 복사하지 않는다. ${REPEAT_FIX})로 worker start ${s}-fix --agent claude --role fix. must 가 이번 마일스톤에 생긴 시험 파일을 가리키면 worker start 가 묻지 않고 그 작업자에 시험 고치기를 붙인다(그 밖의 잠긴 시험은 지금처럼 사람에게 묻는다)`,
     fixing: `고침 작업자의 worker_done 이 오면 ${after(`${s}-fix`)} → ${done}`,
     ready: `확인 끝(must ${c?.must?.length ?? 0}건, nice ${c?.nice?.length ?? 0}건) — ${keep}(이미 했으면 건너뜀). ${c?.must?.length && commit ? `고친 코드 — ${commit} 고침 보고에 지도와 다른 구조가 있으면 코드 지도도 함께 고친다. ` : ''}그다음 ${done}`
   }[k]
@@ -88,4 +89,23 @@ export const mustProblems = (st) => [...(partOff('review-must') ? [] : reviewPro
 export const deferredText = (m, st = null) => {
   const d = [...(finalReview(m)?.must ?? []), ...((st && auditOf(st)?.must) ?? [])].filter((x) => said(x?.deferred))
   return d.length ? `\n마지막 리뷰의 꼭 고칠 것 가운데 고치지 않고 미룬 ${d.length}건입니다:\n${d.map((x) => `- ${x.what} — 미룬 까닭: ${x.deferred}`).join('\n')}` : ''
+}
+
+// 물리기(retire): 설계가 바뀌어 지금 코드에서 실패하는 것이 맞게 된 잠긴 재현(.rail/check/<step>/ 의 파일)을 지우지 않고 <파일>.retired 로 바꾼다.
+// 재현을 돌리는 꼴('.rail/check/<step>/*.test.mjs')에 들지 않으니 레일 안내로는 돌지 않는다. 그 파일과 "물리"가 든 질문에 사람 답의 값이 허락이어야 하고,
+// .rail/check/RETIRED.md 에 결정·옛 재현·같은 뜻을 지금 보는 곳·남긴 단언·승인자를 한 줄로 남긴다. 레일 명령이 옮기므로 시험 잠금 훅을 거치지 않는다.
+export function cmdRetire({ pos, flags }) {
+  const rel = String(pos[0] ?? '').replace(/\\/g, '/').replace(/^\.\//, '')
+  const [file, short, cell] = [path.join(ROOT, rel), rel.slice(12), (k) => String(flags[k]).replace(/\|/g, '\\|')]
+  if (!/^\.rail\/check\/[^/]+\/./.test(rel) || ['decision', 'new', 'kept'].some((k) => typeof flags[k] !== 'string' || !flags[k].trim()))
+    fail('사용법: retire .rail/check/<step>/<파일> --decision D-xx --new "<같은 뜻을 지금 보는 시험 파일:줄>" --kept "<남긴 단언>"', 2)
+  if (!fs.existsSync(file) || rel.endsWith('.retired')) fail(`[물림] ${rel} 이 없거나 이미 물렸습니다.`)
+  const ok = readEvents().findLast((e) => e.event === 'human_answer' && String(e.q).includes(short) && /물[리릴림]/.test(e.q))
+  if (!ok || (ok.value ?? answerValue(ok.text ?? '', ok.q)) !== 'allow') fail(`[물림] ${rel} 을 물리라는 사람 허락이 없습니다. ask "${short} 재현을 물릴까요? (결정 D-xx, 같은 뜻을 지금 보는 곳, 남길 단언) (허락 / 거절 / 보류)" 로 묻고 답을 answer 로 남긴 뒤 다시 부른다`)
+  fs.renameSync(file, `${file}.retired`)
+  const doc = path.join(F.check, 'RETIRED.md')
+  if (!read(doc)?.includes('| 결정 | 옛 재현 |')) fs.appendFileSync(doc, `${read(doc) === null ? '# 물러난 재현\n\n레일은 이름 끝이 .retired 인 재현을 돌리지 않는다. 옛 재현은 그때 찾은 결함의 기록으로 남긴다.\n' : ''}\n| 결정 | 옛 재현 | 같은 뜻을 지금 보는 곳 | 남긴 단언 | 승인 |\n|---|---|---|---|---|\n`)
+  fs.appendFileSync(doc, `| ${cell('decision')} | \`${short}\` | ${cell('new')} | ${cell('kept')} | ${ok.by ?? '주인'}${ok.via ? `(${ok.via} 전함)` : ''} ${ok.t.slice(0, 10)} |\n`)
+  appendLog('repro_retired', loadState(), { file: rel, decision: flags.decision, new: flags.new, kept: flags.kept, by: ok.by ?? '주인', ...(ok.via ? { via: ok.via } : {}), answer_at: ok.t })
+  out(`[물림] ${rel} → ${short.split('/').pop()}.retired. 레일은 이 재현을 돌리지 않습니다(기록 .rail/check/RETIRED.md). 두 파일을 커밋한다`)
 }

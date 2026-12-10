@@ -1,7 +1,7 @@
 // 작업자 띄우기와 닫기, 열린 작업자 읽기.
 import fs from 'node:fs'
 import path from 'node:path'
-import { ROOT, WIN, fail, gitIn, lastLines, out, read, unquote } from './core.mjs'
+import { ROOT, WIN, answerValue, fail, gitIn, lastLines, out, read } from './core.mjs'
 import { isTestPath } from '../../hooks/lib.mjs'
 import { readCheck } from './check.mjs'
 import { autonomyOn, codexModel, codexOrcaArgs, workerModel, workerPermission } from './config.mjs'
@@ -82,23 +82,30 @@ const EXT = WIN ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : ['']
 export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).some((d) => d && EXT.some((x) => fs.existsSync(path.join(d, bin + x))))
 // 시험 파일처럼 보이는 경로(허락 질문·확인 기록에서 고쳐도 되는 파일을 고른다). .rail/ 의 재현 시험은 뺀다.
 const testPaths = (text) => [...new Set(String(text).match(/[\w.-]+(?:\/[\w.-]+)+|[\w-]+\.(?:test|spec)\.\w+/g) ?? [])].filter((f) => isTestPath(f) && !f.startsWith('.rail/'))
-// 이 마일스톤에서 step 이름과 시험 고치기(RAIL_ALLOW_TEST_EDIT 또는 "시험 고치")가 든 질문에 사람이 허락했으면
-// { at, by: 'human', files: 질문에 적힌 시험 파일 }(파일이 없으면 허락하지 않는다). 허락은 "네·맞음" 같은 답, 또는 질문 보기 가운데 "시험 고치"가 적힌 보기의 기호(A 등) 답이다(그 말이 없는 보기의 기호는 허락이 아니다).
-// 허락 한 번에 작업자 하나다(그 뒤 test_edit 로 띄운 worker_start 가 있으면 다 쓴 것).
+// 시험 고치기 허락은 파일에 붙는다. 이 마일스톤에서 "시험 고치"(또는 RAIL_ALLOW_TEST_EDIT)가 든 질문에 사람 답의 값(core.mjs answerValue)이 허락이면 질문에 적힌 시험 파일마다 허락이 서고,
+// 거절·보류 답은 그 파일의 허락을 거둔다. 이 작업자에 붙는 파일은 질문이 이 step 이름을 적었으면 그 몫의 파일, 아니면 지시서·표 줄(mention)에 적힌 파일이다(…-fix2 처럼 다른 이름으로 다시 띄워도 따라간다).
+// 그 파일을 들고 뜬 작업자가 ok 로 끝나면 다 쓴 것이고, 열린 작업자가 든 파일은 다른 작업자에 붙지 않는다. 질문이 이 step 을 적어 허락했는데 파일이 없으면 { refused }.
 // 사람 허락이 없으면 이번 마일스톤에 생긴 시험(newTestGrant), 그다음 staleTests 가 agent 면 판정 작업자의 판정을 본다(stale.mjs: 허락 또는 { refused }).
-const picked = (q, a) => { const k = a.match(/^([A-Z])(?![\w-])/i)?.[1].toUpperCase(); return !!k && q.split(/(?:^|[\s(/·,])(?=[A-Z][\s).:：])/).some((p) => p.startsWith(k) && /^[A-Z][\s).:：]/.test(p) && /시험\s*고치/.test(p)) }
-export function testEditGrant(st, step) {
-  const named = new RegExp(`(?:^|[^\\w-])${step}(?![\\w-])`)
+export function testEditGrant(st, step, mention = '') {
+  const named = (q) => new RegExp(`(?:^|[^\\w-])${step}(?![\\w-])`).test(q)
   const ev = readEvents().filter((x) => x.milestone === st.milestone)
-  let grant = null
+  const [live, held] = [new Map(), new Map()]
+  let empty = null
   for (const e of ev) {
-    const a = unquote(e.text ?? '')
-    if (e.event === 'human_answer' && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(e.q) && named.test(e.q))
-      grant = (/^(?:허락|고쳐|고치|진행|네|예|응|맞|좋|그래|해|ok|yes)/i.test(a) || picked(e.q, a)) && !/아니|안\s*(?:돼|되|됨|해)|말(?:아|고|자)|하지\s*마|다른\s*방법|거절/.test(a) ? { at: e.t, files: testPaths(new Set(e.q.match(/\bM\d+-[\w-]+/g)).size > 1 ? e.q.split(/(?=\bM\d+-[\w-]+)/).filter((x) => named.test(x)).join(' ') : e.q) } : null
-    else if (e.event === 'worker_start' && e.step === step && e.test_edit) grant = null
+    if (e.event === 'human_answer' && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(e.q)) {
+      const allow = (e.value ?? answerValue(e.text ?? '', e.q)) === 'allow'
+      const own = named(e.q) ? testPaths(new Set(e.q.match(/\bM\d+-[\w-]+/g)).size > 1 ? e.q.split(/(?=\bM\d+-[\w-]+)/).filter(named).join(' ') : e.q) : []
+      for (const f of testPaths(e.q)) allow ? live.set(f, { at: e.t, mine: own.includes(f) }) : live.delete(f)
+      if (named(e.q)) empty = allow && !own.length ? e.t : null
+    } else if (e.event === 'worker_start' && e.test_edit && e.allowed_by === 'human') held.set(e.step, e.test_files ?? [])
+    else if (e.event === 'worker_done' && e.result === 'ok') for (const f of held.get(e.step) ?? []) live.delete(f)
+    else if (e.event === 'worker_closed') held.delete(e.step)
   }
-  if (grant && !grant.files.length) return { refused: `사람이 허락한 질문(${grant.at})에 고칠 시험 파일 경로가 없어 허락하지 않습니다. "${step} 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭)" 꼴로 파일을 넣어 다시 묻는다` }
-  return grant ? { ...grant, by: 'human' } : newTestGrant(step, ev) ?? staleGrant(st, step, ev)
+  const busy = new Set([...held.values()].flat())
+  const files = [...live].filter(([f, g]) => !busy.has(f) && (g.mine || mention.includes(f)))
+  if (files.length) return { at: files.map(([, g]) => g.at).sort().pop(), by: 'human', files: files.map(([f]) => f) }
+  if (empty) return { refused: `사람이 허락한 질문(${empty})에 고칠 시험 파일 경로가 없어 허락하지 않습니다. "${step} 에서 시험 고치기를 허락할까요? (tests/<파일>:<줄> 과 까닭) (허락 / 거절 / 보류)" 꼴로 파일을 넣어 다시 묻는다` }
+  return newTestGrant(step, ev) ?? staleGrant(st, step, ev)
 }
 // 고침 작업자 <step>-fix: 확인 기록(.rail/check/<step>.json)의 must 가 가리킨 시험 파일이 이번 마일스톤에 처음 생겼으면(아직 장면 판정 전, git 에 처음 들어간 때가 마일스톤 시작 뒤이거나 아직 커밋 전)
 // 사람에게 묻지 않고 그 작업자 하나에 한 번 허락한다. 그 밖의 시험은 지금 규칙(사람 허락, 판정)대로다.
@@ -129,7 +136,7 @@ function agentStart(agent, role, p, wt) {
 // 마지막 리뷰·감사에 모델과 상관없이 붙이는 물음. "깨지면 안 되는 것" 은 기획서 "## 첫날 실패 장면" 절의 그 줄이다. 감사는 흐름·시험 다시 돌리기를, Claude 감사자는 반대편 역할 문장을 더한다.
 export const WIDE_MARK = '(레일이 붙임, 넓게 볼 것)'
 const wideText = (role, agent, step) => `\n\n## 넓게 볼 것 ${WIDE_MARK}\n${['이번 step 표 약속만이 아니라 기획서(docs/PLAN.md) "## 첫날 실패 장면" 의 "깨지면 안 되는 것"(없으면 기획서 전체의 안전·비밀·개인 정보·주인 화면 약속)이 어떤 길로든 깨지는가? 그 약속에 닿는 길은 정해 준 범위 밖이라도 따라간다.', '앞 확인·리뷰의 must 를 고친 방식이 정말 막았는가(예: 실행 전에 막지 않고 실행 뒤 되돌림)? (.rail/check/, .rail/review/)', '시험이 쉽게 통과하게 짜였는가(건너뜀을 성공으로 셈, 0개를 돌고 통과, 늘 같은 값(0)으로 못박힌 셈, 실패를 빈 글로 삼킴, 입력만 보고 응답은 안 봄, 가짜 대상만 씀, 문자열만 봄, 정해 놓고 안 쓰는 기준값)? 그렇게 통과한 기준은 지킨 증거가 없으니 must 다. 새 시험의 기대값 하나를 골라 완료 기준이나 재현 입력과 대 본다.',
-  ...(role === 'audit' ? [`감사: 이 일에 관여하지 않은 눈으로 지난 감사 뒤 마일스톤들에 걸친 흐름에서 위 셋을 본다. 작업자 보고 대신 코드·시험·기획서·레일 기록(.rail/log.jsonl, .rail/check/, .rail/review/)을 읽고, 시험은 직접 다시 돌려 통과·실패·건너뜀 숫자를 센다. 코드·시험·기획서는 고치지 않고 .rail/review/${step}.json 에 {"must":[{"what","where","repro"}],"nice":[]} 만 쓴다.`, ...(agent === 'claude' ? ['통과 보고를 믿지 말고 깨지면 안 되는 것을 깨는 길을 찾아라.'] : [])] : []), '보고에 본 범위(읽은 파일·돌린 명령)를 적는다. 다 못 봤으면 못 본 곳을 적는다.'].map((l) => `- ${l}`).join('\n')}\n`
+  ...(role === 'audit' ? [`감사: 이 일에 관여하지 않은 눈으로 지난 감사 뒤 마일스톤들에 걸친 흐름에서 위 셋을 본다. 작업자 보고 대신 코드·시험·기획서·레일 기록(.rail/log.jsonl, .rail/check/, .rail/review/)을 읽고, 시험은 직접 다시 돌려 통과·실패·건너뜀 숫자를 센다(물린 재현 *.retired 는 돌리지 않고 .rail/check/RETIRED.md 로 본다). 코드·시험·기획서는 고치지 않고 .rail/review/${step}.json 에 {"must":[{"what","where","repro"}],"nice":[]} 만 쓴다.`, ...(agent === 'claude' ? ['통과 보고를 믿지 말고 깨지면 안 되는 것을 깨는 길을 찾아라.'] : [])] : []), '보고에 본 범위(읽은 파일·돌린 명령)를 적는다. 다 못 봤으면 못 본 곳을 적는다.'].map((l) => `- ${l}`).join('\n')}\n`
 
 export function cmdWorker({ pos, flags }) {
   const [verb, ...steps] = pos
@@ -154,7 +161,7 @@ export function workerStart(steps, flags, usage) {
   const plans = withLock(() => {
     const st = loadState()
     const plan = st.milestone ? readPlan(st.milestone) : null
-    const open = openWorkers(st)
+    const [open, taken] = [openWorkers(st), new Set()]
     return steps.map((step) => {
       const spec = path.resolve(ROOT, flags['spec-file'] ?? `.orchestration/${step}-spec.md`)
       if (!fs.existsSync(spec)) fail(`[작업자] ${step}: 명세 파일 ${path.relative(ROOT, spec)} 이 없습니다. 먼저 명세를 쓰세요.`)
@@ -164,7 +171,10 @@ export function workerStart(steps, flags, usage) {
       if (row && isDone(row.status)) fail(`[작업자] ${step} 는 이미 끝났습니다 (${row.status}).`)
       const dup = open.find((w) => w.step === step)
       if (dup) fail(`[작업자] ${step} 에는 닫지 않은 작업자가 있습니다 (창 ${dup.terminal}, 일 ${dup.dispatch}). 먼저 worker done ${step} 으로 닫으세요.`)
-      return { step, spec, name: workName(step, role, spec, steps.length === 1 ? flags.name : null), grant: testEditGrant(st, step) }
+      // 한 번에 여러 step 을 띄우면 같은 허락 파일은 앞 작업자에만 붙는다.
+      const grant = testEditGrant(st, step, `${read(spec)} ${row?.cells.join(' ') ?? ''}`)
+      if (grant?.by === 'human') (grant.files = grant.files.filter((f) => !taken.has(f))).forEach((f) => taken.add(f))
+      return { step, spec, name: workName(step, role, spec, steps.length === 1 ? flags.name : null), grant: grant?.files?.length === 0 ? null : grant }
     })
   })
   const leader = typeof flags.leader === 'string' ? flags.leader : /^term_/.test(process.env.ORCA_TERMINAL_HANDLE ?? '') ? process.env.ORCA_TERMINAL_HANDLE : null

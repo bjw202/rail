@@ -107,9 +107,11 @@ describe('장면 리허설 관문', () => {
     assert.match(bad.err, /본 것 한 줄/)
     assert.match(bad.err, /스크린샷/)
     rehearse(root, 'M0', ITEMS)
+    // 수는 항목 수가 아니라 폴더의 파일 종류별이다(사진 두 장 옆에 글 하나를 둔다).
+    put(root, '.rail/rehearsal/M0/1.txt', '합계 $150.33')
     const ok = rail(root, 'rehearsal-record', 'M0')
     assert.equal(ok.code, 0, ok.err)
-    assert.match(ok.out, /통과 1\/2, 스크린샷 2장/)
+    assert.match(ok.out, /통과 1\/2, 사진 2장, 글 1개/)
     assert.match(ok.out, /실패 1: 어제로 바꾸면/)
     assert.match(rail(root, 'status').out, /통과 1\/2, 실패 1 먼저/)
     assert.equal(rail(root, 'scene', 'M0', '--result', 'pass', '--note', '1번은 새로고침하니 바뀜').code, 0)

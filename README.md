@@ -207,7 +207,8 @@ cd C:\projects\my-app; rail-install
 | `status [--json]` | 위치, 기다리는 것, 다음 할 일, 기획 성적, 열린 작업자, step 표 |
 | `next [--json] [--precheck]` | 자율 모드의 할 일과 멈춤 까닭. `--precheck` 는 종료 코드로 답한다(9절) |
 | `ask "<질문>" [--kind interview\|approve\|decide]`, `ask --scene`, `ask --replace …` | 사람에게 묻는 질문 하나를 기록. 앞 질문에 답이 없으면 거절하고, `--replace` 만 바꿔 묻는다 |
-| `answer "<사람의 답>"` | 사람의 답을 그대로 기록 |
+| `answer "<사람의 답>" [--value 허락\|거절\|보류] [--by 주인\|조정자\|리더] [--via <전한 이>]` | 사람의 답을 그대로 기록. 허락·거절·보류(장면은 됨·안 됨·보류) 값은 `--value`, 없으면 답 첫머리 낱말로만 정합니다(첫 절에 부정이 섞이면 값 없음, 뒤 문장의 "말고" 로 뒤집지 않음). `--by` 는 실제로 정한 이(없으면 답 첫머리의 "조정자: …" 같은 화자 표시, 그것도 없으면 주인), `--via` 는 답을 전한 이 |
+| `retire .rail/check/<step>/<파일> --decision D-xx --new "<같은 뜻을 지금 보는 곳>" --kept "<남긴 단언>"` | 설계가 바뀌어 틀리게 된 잠긴 재현을 물립니다. 그 파일과 "물릴" 이 든 질문에 허락 값의 답이 있어야 하고, 파일은 지우지 않고 `<파일>.retired` 로 바뀌어 재현을 돌리는 꼴(`*.test.mjs`)에 들지 않으며, `.rail/check/RETIRED.md` 에 결정·옛 재현·새 자리·남긴 단언·승인자가 한 줄로 남습니다 |
 | `check <단계>`, `advance <decide\|milestone\|check\|close> [--milestone Mx] [--size-ok "<까닭>"]` | 다음 단계로 가도 되는지 보기 / 가기. `--size-ok` 는 크기 한도를 넘긴 채 닫을 까닭(기록에 남음) |
 | `step-start <step>`, `step-done <step> --note "<한 줄>" [--commit <해시>]` | step 표의 상태 칸을 채움 |
 | `worker start <step> --agent claude\|codex --role <역할> [--spec-file …] [--name …]`, `worker done <step> [--note …] [--result ok\|fail] [--force]` | 작업자 창을 띄우고 닫음. 역할은 `feature`·`check`·`fix`·`final-review`·`rehearsal`·`stale`. 옛 역할 `test`·`impl`·`review` 는 빠졌고, `codexRoles`·`workerModels` 에 남았으면 설치가 한 줄로 알립니다. `--force` 는 아직 일하는 작업자를 버릴 때만(사람이 정함) |
@@ -241,7 +242,7 @@ cd C:\projects\my-app; rail-install
 | `coordinatorMay` | 리더가 Orca 조정자의 작업자로 돌 때, 조정자가 주인 대신 답해도 되는 질문. `start`(step 표 시작 승인), `test-edit`(잠긴 시험 고치기 허락)만 넣을 수 있고, 레일이 Orca 로 올리는 질문 끝에 "[조정자가 답해도 됩니다]" 를 붙입니다. 그 밖의 질문은 늘 "[주인 판단이 필요합니다…]" 입니다 | `[]`(위임 없음) |
 | `workerModels` | 작업자 역할별 Claude 모델. 예 `{"default": "opus", "check": "sonnet"}`. 역할 → `default` → `opus` 순으로 찾습니다. Codex 작업자에는 쓰지 않습니다 | 없음(모두 `opus`) |
 | `workerPermission` | Claude 작업자의 권한 모드. `skip`(`--dangerously-skip-permissions`) 또는 `auto`(`--permission-mode auto`). 칸이 없으면 Claude Code 관리 정책 파일이 권한 끄기를 막았을 때만 `auto`, 아니면 `skip`. Codex 작업자에는 쓰지 않습니다 | 없음(자동으로 고름) |
-| `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 "네·맞음" 같은 답, 또는 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답이 허락입니다. 사람 허락은 질문에 적은 시험 파일만 엽니다(파일 경로가 없는 질문은 허락이 아닙니다) | `human` |
+| `staleTests` | 잠긴 시험을 고쳐야 할 때 판정을 사람(`human`)이 할지 판정 작업자(`agent`)가 할지. `agent` 여도 한 마일스톤에 시험 파일 5개를 넘으면 사람에게 묻습니다. 어느 쪽이든 확인 작업자의 must 가 이번 마일스톤에 새로 생긴 시험 파일을 가리키면 고침 작업자 하나에 묻지 않고 허락합니다. 사람에게 물을 때는 답의 값이 허락이어야 합니다(`answer --value 허락`, 또는 "허락·네·맞음" 같은 첫머리, 질문에 적은 보기 가운데 "시험 고치"가 든 보기의 기호(A 등) 답). 사람 허락은 질문에 적은 시험 파일에 붙습니다(파일 경로가 없는 질문은 허락이 아닙니다). 질문이 그 step 을 적었거나 작업자 지시서·표 줄에 그 파일이 있으면 붙고(`…-fix2` 처럼 이름을 바꿔 다시 띄워도 따라감), 그 파일을 든 작업자가 잘 끝나면 다 쓴 것입니다 | `human` |
 | `notify.bot` | 마일스톤 닫힘·폭주 알림을 보낼 Orca 봇 이름 | 없음(안 보냄) |
 | `insurance` | 보험 부품(끄지 않고 빼기 후보에도 올리지 않음). 순서 검사 `gate:order` 는 여기 없어도 끄지 않고 후보에 올리지 않습니다 | `["guard-tests", "stop-check", "gate:close", "stop:same_failure", "stop:human"]` |
 | `disabled` | 한 마일스톤 동안 꺼 둔 부품. 닫으면 다시 켜집니다 | `[]` |
@@ -306,7 +307,7 @@ orca automations create --name "my-app 밤샘" --trigger "*/30 * * * *" `
 |---|---|---|
 | 세션 시작 (`status --hook`) | Claude Code 세션을 열 때 | 위치 세 줄을 보여 주고 "레일로 진행합니다"를 알립니다 |
 | 압축 직후 (`status --hook --compact`) | 대화가 압축된 뒤 | 위치와 다시 읽을 파일을 알려 이어받게 합니다 |
-| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`)을 고치거나 지우지 못하게 합니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다. 환경 변수를 받지 못하는 Orca 방식 작업자는 훅이 자기 창(`ORCA_TERMINAL_HANDLE`)의 닫히지 않은 `worker_start` 기록에 적힌 허락 파일을 읽습니다(자기 폴더 기록에 없으면 같은 저장소의 다른 worktree 기록, 리더가 worktree 에서 돌 때도 맞게) |
+| 시험 잠금 (`.rail/hooks/guard-tests.mjs`) | 파일을 고치거나 셸 명령(Bash 도구, Windows 의 PowerShell 도구)을 쓰기 직전 | 이미 있는 시험 파일(git 이 추적하는 `tests/`·`test/`·`fixtures/`·`__tests__/`·`*.test.*`·`*.spec.*`, 그리고 `.rail/check/<step>/` 안의 잠긴 재현과 도우미 전부)을 고치거나 지우지 못하게 합니다. 잠긴 재현은 시험 고치기 허락으로 열리지 않고 `retire` 로만 물립니다. 새 시험 파일은 만들 수 있습니다. 우회는 `RAIL_ALLOW_TEST_EDIT=1` 을 붙여 띄운 세션만 됩니다. 허락받은 작업자에게는 `worker start` 가 허락에 든 시험 파일 목록(`RAIL_ALLOW_TEST_EDIT='tests/a.test.mjs'`)만 붙여 그 파일만 고칠 수 있습니다. 환경 변수를 받지 못하는 Orca 방식 작업자는 훅이 자기 창(`ORCA_TERMINAL_HANDLE`)의 닫히지 않은 `worker_start` 기록에 적힌 허락 파일을 읽습니다(자기 폴더 기록에 없으면 같은 저장소의 다른 worktree 기록, 리더가 worktree 에서 돌 때도 맞게) |
 | 마무리 검사 (`.rail/hooks/stop-check.mjs`) | 세션이 멈추려 할 때 | 제품 파일이 바뀌었으면(문서 `.md` 만 바뀐 것은 빼고) `checkCommand` 를 돌리고, 실패하면 멈추지 못하게 붙잡아 고치게 합니다. 같은 실패는 이어서 `autonomy.maxSameFailure`(기본 2)번까지만 붙잡고, 사람 답을 기다리는 동안과 같은 폴더에서 작업자가 일하는 동안(리더 세션만, 작업자 자신은 그대로 붙잡음)은 붙잡지 않고, 5분이 넘으면 경고만 합니다 |
 | 압축 직전 (`.rail/hooks/pre-compact.mjs`) | 대화를 압축하기 직전 | 위치·열린 작업자·열린 질문을 요약에 글자 그대로 남기라고 지시합니다 |
 

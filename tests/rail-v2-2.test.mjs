@@ -106,11 +106,22 @@ describe('장면 질문과 답 (2.1판)', () => {
     const r = rail(root, 'ask', '--scene', '--replace')
     ok(r)
     const q = state(root).human_ask.q
-    assert.match(q, /스크린샷 2장, 통과 2\/2, 사진 폴더 \.rail\/rehearsal\/M0\//)
+    assert.match(q, /통과 2\/2, 폴더 \.rail\/rehearsal\/M0\//)
     assert.match(q, /답 예: "됨\. 본 것: 11-23 합계 \$150\.33 그대로"/)
     assert.equal(state(root).human_ask.kind, 'scene')
     assert.ok(events(root).some((e) => e.event === 'ask_replaced' && e.new === q))
     assert.match(rail(root, 'status').out, /사람의 장면 답 기다리기/)
+  })
+
+  test('"아직 됨으로 닫지 않음" 은 보류로 남기고 판정을 적지 않으며, 화자 표시는 정한 이로 남는다', () => {
+    const root = checkStage()
+    ok(rail(root, 'ask', '--scene'))
+    ok(rail(root, 'answer', '조정자(주인 위임): 아직 됨으로 닫지 않음. 항목 7 만 고쳐 다시 리허설'))
+    assert.equal(state(root).gates.scene_checked.M0, undefined)
+    assert.equal(state(root).human_ask, null)
+    const ans = events(root).find((e) => e.event === 'human_answer')
+    assert.deepEqual([ans.verdict, ans.by], ['hold', '조정자'])
+    assert.match(rail(root, 'status').out, /장면 판정 보류 — .*reopen/)
   })
 
   test('"됨"만 오면 본 것만 한 번 더 묻고 장면은 아직 기록하지 않는다. 이어 온 본 것으로 기록한다', () => {

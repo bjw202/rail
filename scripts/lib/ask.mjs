@@ -1,5 +1,5 @@
 // 사람에게 묻고 답을 받는 명령: ask, answer.
-import { fail, now, out } from './core.mjs'
+import { VALUE_KO, answerValue, fail, now, out, speaker } from './core.mjs'
 import { askOrca } from './orca.mjs'
 import { readPlan } from './plan.mjs'
 import { accepted, answerScene, sceneProblems, sceneQuestion } from './scene.mjs'
@@ -36,17 +36,25 @@ export function cmdAsk({ pos, flags }) {
   out(`[${old ? '질문 바꿈' : '질문'}${kind === 'interview' ? ` ${st.interview.asked}${st.interview.asked % 3 ? '' : ' · 이 답을 받으면 지금까지를 되짚어 보인다'}` : ''}] ${q}${askOrca(q, kind, flags.options)}`)
 }
 
-export function cmdAnswer({ pos }) {
+// answer: 사람 답을 그대로 남긴다. --value(허락|거절|보류, 장면은 됨|안 됨|보류)가 값이고, 없으면 답 첫머리 낱말로 정한다(core.mjs answerValue).
+// --by 는 실제로 정한 이(주인|조정자|리더, 없으면 답 첫머리 화자 표시, 그것도 없으면 적지 않음 = 주인), --via 는 그 답을 전한 이.
+export function cmdAnswer({ pos, flags }) {
   const text = pos.join(' ').trim()
   const st = loadState()
+  const by = flags.by ?? speaker(text).by
+  const usage = '사용법: answer "<사람의 답>" [--value 허락|거절|보류] [--by 주인|조정자|리더] [--via <전한 이>]'
   if (!st.human_ask) fail('기다리는 질문이 없습니다.')
-  if (!text) fail('사용법: answer "<사람의 답>"', 2)
+  if (!text || (by && !/^(주인|조정자|리더)$/.test(by))) fail(usage, 2)
   const ask = st.human_ask
   const waitSec = Math.round((Date.now() - Date.parse(ask.at)) / 1000)
-  if (ask.kind === 'scene') return answerScene(st, ask, text, waitSec)
-  appendLog('human_answer', st, { q: ask.q, kind: ask.kind, text, wait_sec: waitSec, ...(ask.kind === 'approve' && /^이대로 시작할까요/.test(ask.q) ? { steps: readPlan(st.milestone)?.rows.map((r) => r.step) } : {}) })
+  const who = { ...(by ? { by } : {}), ...(typeof flags.via === 'string' ? { via: flags.via } : {}) }
+  if (ask.kind === 'scene') return answerScene(st, ask, text, waitSec, flags.value, who)
+  const value = answerValue(text, ask.q, flags.value)
+  if (flags.value && !value) fail(usage, 2)
+  appendLog('human_answer', st, { q: ask.q, kind: ask.kind, text, wait_sec: waitSec, ...(value ? { value } : {}), ...who, ...(ask.kind === 'approve' && /^이대로 시작할까요/.test(ask.q) ? { steps: readPlan(st.milestone)?.rows.map((r) => r.step) } : {}) })
   st.human_ask = null
   st.waiting_for = 'none'
   saveState(st)
-  out(`[답 기록] 기다린 시간 ${waitSec}초`)
+  out(`[답 기록] 기다린 시간 ${waitSec}초${value ? ` · 값 ${VALUE_KO[value]}` : ''}`)
+  if (!value && /RAIL_ALLOW_TEST_EDIT|시험\s*고치|물[리릴림]/.test(ask.q)) out('[값 없음] 답 첫머리에서 허락·거절·보류를 읽지 못해 허락으로 보지 않습니다. 허락이 필요하면 같은 질문을 다시 묻고, 사람이 허락이라 하면 answer "<답 그대로>" --value 허락')
 }

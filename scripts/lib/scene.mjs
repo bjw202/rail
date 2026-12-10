@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { deferredText } from './check.mjs'
 import { autonomyOn } from './config.mjs'
-import { F, fail, now, out, read, unquote } from './core.mjs'
+import { F, fail, now, out, read, speaker } from './core.mjs'
 import { fixLines } from './docs.mjs'
 import { askOrca } from './orca.mjs'
 import { partOff, partSkipped } from './parts.mjs'
@@ -24,38 +24,50 @@ export function sceneExample(st) {
 }
 export function sceneQuestion(st) {
   const rh = st.gates.rehearsed?.[st.milestone]
-  const head = rh ? `리허설 결과(스크린샷 ${rh.total}장, 통과 ${rh.pass}/${rh.total}, 사진 폴더 .rail/rehearsal/${st.milestone}/)를 보시고` : '장면 점검표대로 직접 해 보시고'
+  const head = rh ? `리허설 결과(${shotCount(st.milestone)}, 통과 ${rh.pass}/${rh.total}, 폴더 .rail/rehearsal/${st.milestone}/)를 보시고` : '장면 점검표대로 직접 해 보시고'
   const sl = staleList(st)
   const tail = sl.length ? `\n이번 마일스톤에서 에이전트 판정으로 고친 시험 ${sl.length}건입니다. "됨"이면 이 목록도 승인한 것으로 남깁니다. 목록에 문제가 있으면 "안 됨"과 그 줄을 알려 주세요:\n${staleText(sl)}` : ''
   const acc = accepted(st)
   return `${head} 됨/안 됨과 본 것 한 줄을 함께 알려 주세요. 답 예: "됨. 본 것: ${sceneExample(st)}"${tail}${deferredText(st.milestone, st)}${acc ? `\n고치지 않기로 한 것: ${acc.q.split(/[?？]/)[0].slice(0, 80)} → 답 "${acc.text}"` : ''}`
+}
+// 장면 판정 보류: 마지막 리허설 기록 뒤 마지막 장면 답이 보류면 그 답.
+export function held(st) {
+  const e = readEvents().findLast((x) => x.milestone === st.milestone && ((x.event === 'human_answer' && x.kind === 'scene') || x.event === 'rehearsal_recorded'))
+  return e?.verdict === 'hold' ? e : null
 }
 // 알고 감수하기: 지금 판정이 "안 됨"이고 그 뒤 주인의 결정 답(kind decide)이 있고 사이에 step-start 가 없으면 그 답. 장면 판정을 한 번 더 받는다.
 export function accepted(st, ev = readEvents().filter((e) => e.milestone === st.milestone)) {
   const after = st.gates.scene_checked?.[st.milestone]?.result === 'fail' ? ev.slice(ev.findLastIndex((e) => e.event === 'scene_check' && !e.milestone_judged) + 1) : []
   return after.some((e) => e.event === 'step_start') ? null : (after.findLast((e) => e.event === 'human_answer' && e.kind === 'decide') ?? null)
 }
-// 사람 답에서 판정(pass/fail)과 본 것을 가른다. "본 것:" 뒤가 있으면 그것, 없으면 판정 낱말 뒤의 말.
+// 리허설 폴더의 증거 파일을 종류별로 센다(항목 수가 아니다. 항목 수를 "스크린샷 N장"으로 적어 여러 번 틀렸다).
+export function shotCount(id, dir = path.join(F.rehearsal, id)) {
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+  return `사진 ${names.filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f)).length}장, 글 ${names.filter((f) => /\.(txt|log)$/i.test(f)).length}개`
+}
+// 사람 답에서 판정(pass/fail/hold)과 본 것을 가른다. 판정은 화자 표시 뒤 첫머리 낱말로만 본다. "본 것:" 뒤가 있으면 그것, 없으면 판정 낱말 뒤의 말.
 export function parseSceneAnswer(text) {
-  const t = unquote(text)
+  const t = speaker(text).t
+  const HOLD = /^(?:보류|아직(?!\s*안)|미정|hold(?![a-z]))\S*/i
   const FAIL = /^(?:안\s*(?:됨|됐|돼|되)\S*|실패\S*|틀렸\S*|fail(?![a-z])|no(?![a-z]))/i
   const PASS = /^(?:됨|됐\S*|돼\S*|되었\S*|통과\S*|확인\S*|좋\S*|맞\S*|pass(?![a-z])|ok(?![a-z])|yes(?![a-z])|네(?=$|[\s.,!])|예(?=$|[\s.,!]))/i
-  const f = t.match(FAIL)
-  const p = f ? null : t.match(PASS)
-  const verdict = f ? 'fail' : p ? 'pass' : null
-  const rest = verdict ? t.slice((f ?? p)[0].length) : t
+  const [h, f, p] = [t.match(HOLD), t.match(FAIL), t.match(PASS)]
+  const hit = h ?? f ?? p
+  const verdict = h ? 'hold' : f ? 'fail' : p ? 'pass' : null
+  const rest = hit ? t.slice(hit[0].length) : t
   const m = t.match(/본\s*것\s*[:：]\s*([\s\S]*)$/)
   const seen = (m ? m[1] : rest).replace(/^[\s.,!~。·:：\-–—]+/, '').replace(/\s+/g, ' ').trim()
   return { verdict, seen }
 }
 // 본 것이 비었는가: 판정 낱말과 "추천대로·그대로·고치자·9번" 같은 지시 말뿐이면 본 것이 아니다.
 export const bareSeen = (s) => !parseSceneAnswer(s ?? '').seen.replace(/추천대로|그대로|고치\S*|고쳐\S*|다시|주세요|\d+\s*번|[^\p{L}\p{N}]/gu, '')
-export function answerScene(st, ask, text, waitSec) {
-  const a = parseSceneAnswer(text)
+export function answerScene(st, ask, text, waitSec, given, who = {}) {
+  const [a, g] = [parseSceneAnswer(text), given ? parseSceneAnswer(given).verdict : null]
+  if (given && !g) fail('사용법: answer "<사람의 답>" --value 됨|안 됨|보류', 2)
   // 앞 답에서 받은 것과 합친다(되물은 질문의 답). 지시 말뿐인 답("추천대로")은 본 것으로 받지 않는다.
-  const verdict = a.verdict ?? ask.verdict ?? null
+  const verdict = g ?? a.verdict ?? ask.verdict ?? null
   const seen = [a.seen, ask.seen].find((x) => x && !bareSeen(x)) ?? ''
-  appendLog('human_answer', st, { q: ask.q, kind: 'scene', text, wait_sec: waitSec, verdict, seen: seen || null })
+  appendLog('human_answer', st, { q: ask.q, kind: 'scene', text, wait_sec: waitSec, verdict, seen: seen || null, ...who })
   // 안 됨은 본 것이 없어도 한 번에 적는다(판정은 한 줄). 본 것이 필요하면 고침 step-start 의 주인 기기 증거 관문이 짚는다.
   if (!verdict || (verdict === 'pass' && !seen)) {
     const ex = sceneExample(st)
@@ -71,8 +83,9 @@ export function answerScene(st, ask, text, waitSec) {
   st.human_ask = null
   st.waiting_for = 'none'
   saveState(st)
-  out(`[답 기록] 기다린 시간 ${waitSec}초 · 판정 ${verdict === 'pass' ? '됨' : '안 됨'} · 본 것: ${seen || '없음'}`)
-  recordScene(st, st.milestone, verdict, seen, ask.stale)
+  // 보류("아직 됨으로 닫지 않음")는 판정을 적지 않고 질문만 닫는다. 다음 할 일은 status 가 보류로 알린다(held).
+  out(`[답 기록] 기다린 시간 ${waitSec}초 · 판정 ${{ pass: '됨', fail: '안 됨', hold: '보류(판정을 적지 않음. 고칠 것이 있으면 reopen 으로 되돌려 고치고 다시 리허설, 그대로 다시 물을 때만 ask --scene)' }[verdict]} · 본 것: ${seen || '없음'}`)
+  if (verdict !== 'hold') recordScene(st, st.milestone, verdict, seen, ask.stale)
 }
 
 export function cmdScene({ pos, flags }) {
@@ -171,7 +184,7 @@ export function cmdRehearsalRecord({ pos }) {
   st.gates.rehearsed = { ...(st.gates.rehearsed ?? {}), [id]: rec }
   saveState(st)
   appendLog('rehearsal_recorded', st, { file: rel, total: rec.total, pass: rec.pass, failed })
-  out(`[리허설] ${id} 통과 ${rec.pass}/${rec.total}, 스크린샷 ${rec.total}장`)
+  out(`[리허설] ${id} 통과 ${rec.pass}/${rec.total}, ${shotCount(id)}`)
   for (const f of failed) out(`  실패 ${f.id}: ${f.check} — 본 것: ${f.saw}`)
   if (failed.length) out(selfFix(st).ok ? `사람에게 묻기 전에 스스로 고칩니다 (reopen --self-fix, ${selfFix(st).n + 1}/${SELF_FIX_MAX}).` : '사람에게는 실패 항목을 먼저 보여 줍니다.')
 }

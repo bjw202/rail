@@ -62,6 +62,20 @@ describe('단계 관문은 순서와 착수 전 항목만 본다', () => {
   })
 })
 
+describe('닫을 때 미실행 칸', () => {
+  test('끝난 줄 상태 칸에 "못 돌림" 이 남으면 그 step 을 물어 허락받기 전에는 닫지 않는다', () => {
+    const r = root({ stage: 'check', milestone: 'M0', gates: { scene_checked: { M0: { result: 'pass', note: '봤다' } } } }, ['| M0-1 | 기능 | 가 | src/a.mjs | 없음 | 보인다 | ✅ 끝 · 비교는 못 돌림 |'])
+    put(r, 'docs/PLAN.md', GOOD_PLAN)
+    blocked(run(r, ['advance', 'close']), /M0-1 상태 칸에 미실행 표시/)
+    ok(run(r, ['ask', 'M0-1 의 비교를 못 돌린 채 닫을까요? (허락 / 거절 / 보류)']))
+    ok(run(r, ['answer', '거절. 돌리고 닫자']))
+    blocked(run(r, ['advance', 'close']), /M0-1 상태 칸에 미실행 표시/)
+    ok(run(r, ['ask', 'M0-1 의 비교를 못 돌린 채 닫을까요? (허락 / 거절 / 보류)']))
+    ok(run(r, ['answer', '허락']))
+    assert.doesNotMatch(run(r, ['advance', 'close']).err, /미실행/)
+  })
+})
+
 describe('step 시작·끝은 표에 있고 안 끝났는지만 본다', () => {
   test('기다리는 step 이 안 끝나도, 칸이 넘쳐도 시작하고 끝낸다', () => {
     const r = root(MS, ['| M0-1 | 구현 | 가 | src/** | 없음 | 기준 | |', '| M0-2 | 구현 | 나 | docs/a.md | M0-1 | 기준 | |', '| M0-3 | 구현 | 다 | src/b.mjs | M0-9 | 기준 | | 넘침 |'])

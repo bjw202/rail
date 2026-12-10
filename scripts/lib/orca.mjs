@@ -55,7 +55,7 @@ export function askOrca(q, kind, options, h = process.env.ORCA_TERMINAL_HANDLE) 
   const what = [kind === 'approve' && /^이대로 시작할까요/.test(q) && 'start', !['scene', 'decide', 'interview'].includes(kind) && /RAIL_ALLOW_TEST_EDIT|시험\s*고치/.test(q) && /\bM\d+-[\w-]+/.test(q) && 'test-edit'].filter(Boolean)
   const tag = what.length && what.every((x) => (strList(loadConfig().coordinatorMay) ?? []).includes(x)) ? '[조정자가 답해도 됩니다]' : '[주인 판단이 필요합니다. 주인의 말을 그대로 전해 주세요]'
   const r = orca(['orchestration', 'ask', '--question', `${q.replace(/\s*\n\s*/g, ' / ')} ${tag}`, ...(typeof options === 'string' && options.trim() ? ['--options', options] : []), '--json'], 30_000)
-  return r.ok ? '\n[Orca] 조정자에게도 물었습니다. 턴을 끝내라, 답은 Orca 우편으로 온다. 오면 answer "<답 그대로>" 로 남겨라.' : `\n[경고] Orca 에 질문을 올리지 못했습니다(${r.error}). 레일 기록은 남았습니다.`
+  return r.ok ? '\n[Orca] 조정자에게도 물었습니다. 턴을 끝내라, 답은 Orca 우편으로 온다. 오면 answer "<답 그대로>" --via 조정자 로 남겨라(조정자가 스스로 정한 답이면 --by 조정자도).' : `\n[경고] Orca 에 질문을 올리지 못했습니다(${r.error}). 레일 기록은 남았습니다.`
 }
 // 레일 기록에서는 열린 작업자가 Orca 쪽에서 이미 끝났는가(깨우기 교착 막기).
 // 끝났으면 { how } 를, 아직이거나 알 수 없으면(orca 가 없거나 실패) null 을 준다. null 이면 부르는 쪽은 지금처럼 busy 로 둔다.

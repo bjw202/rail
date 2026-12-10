@@ -85,6 +85,43 @@ describe('② 허락 답 넓히기', () => {
   })
 })
 
+describe('④ 허락은 답 첫머리의 값으로, step 이름이 아니라 파일에 붙는다', () => {
+  const Q = 'M5-2-fix 에서 시험 고치기를 허락할까요? (tests/a.test.mjs:12) (허락 / 거절 / 보류)'
+  // 사람이 허락했고 그 파일을 든 고침 작업자가 뜬 저장소. after 는 그 뒤 기록.
+  function grantRoot(after = [], text = '허락하고 시작하세요. 그 밖의 잠긴 시험이 걸리면 멈추고, 운영체제 창은 띄우지 말고 앱을 앞으로 올리지 마세요.') {
+    const r = tmp('rail61d-')
+    put(r, '.rail/config.json', '{}')
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'milestone', milestone: 'M5', step: 'M5-2', closed: [], gates: { scene_checked: {} } }))
+    const start = ev(2, 'worker_start', 'M5', { step: 'M5-2-fix', test_edit: true, allowed_by: 'human', test_files: ['tests/a.test.mjs'] })
+    put(r, '.rail/log.jsonl', [ev(1, 'human_answer', 'M5', { q: Q, kind: 'approve', text }), ...(after ? [start, ...after] : [])].join('\n') + '\n')
+    return r
+  }
+  const grant = (r, step, mention = '') => call(r, 'workers.mjs', `m.testEditGrant(st, '${step}', ${JSON.stringify(mention)})`)?.files ?? null
+  const closed = (result) => [ev(3, 'worker_done', 'M5', { step: 'M5-2-fix', result }), ev(4, 'worker_closed', 'M5', { step: 'M5-2-fix' })]
+  test('뒤 문장의 "말고" 는 허락을 뒤집지 않고, 첫머리 부정·보류는 허락이 아니다', () => {
+    assert.deepEqual(grant(grantRoot(null), 'M5-2-fix'), ['tests/a.test.mjs'])
+    for (const a of ['고치지 마세요', '허락하지 않습니다', '해당 없음', '보류. 내일 다시']) assert.equal(grant(grantRoot(null, a), 'M5-2-fix'), null, a)
+  })
+  test('실패로 닫혀 다른 이름으로 다시 띄우면 지시서에 적힌 허락 파일만 따라가고, 지시서에 없으면 붙지 않는다', () => {
+    const r = grantRoot(closed('fail'))
+    assert.deepEqual(grant(r, 'M5-2-fix2', '# M5-2-fix2\ntests/a.test.mjs 12줄과 tests/b.test.mjs 를 고친다'), ['tests/a.test.mjs'])
+    assert.equal(grant(r, 'M5-3', '# M5-3 다른 일'), null)
+  })
+  test('열린 작업자가 든 파일과 잘 끝난 작업자가 쓴 파일은 다시 붙지 않는다', () => {
+    assert.equal(grant(grantRoot(), 'M5-2-fix2', 'tests/a.test.mjs'), null)
+    assert.equal(grant(grantRoot(closed('ok')), 'M5-2-fix2', 'tests/a.test.mjs'), null)
+  })
+  test('answer --value 가 값이 되고 --by·--via 는 정한 이와 전한 이로 남는다', () => {
+    const r = grantRoot(null, '')
+    put(r, '.rail/log.jsonl', '')
+    ok(run(r, ['ask', Q, '--kind', 'approve']))
+    ok(run(r, ['answer', '그 한 줄만 고치세요', '--value', '허락', '--by', '주인', '--via', '조정자']))
+    const a = events(r).find((e) => e.event === 'human_answer')
+    assert.deepEqual([a.value, a.by, a.via], ['allow', '주인', '조정자'])
+    assert.deepEqual(grant(r, 'M5-2-fix'), ['tests/a.test.mjs'])
+  })
+})
+
 describe('③ 이번 마일스톤에 생긴 시험을 must 가 가리키면 고침 작업자에 묻지 않고 허락', () => {
   const HEAD = '| step | 맡는 쪽 | 할 일 | 고쳐도 되는 파일 | 기다리는 step | 완료 기준 | 상태 |\n|---|---|---|---|---|---|---|\n'
   // M2 를 2025-06-01 에 시작한 git 저장소. old 시험은 그 전(M1)에, new 시험은 지금 커밋했다.
@@ -185,5 +222,27 @@ describe('④ 닫기 안내: 결정 접기, CLAUDE.md 지침, 크기 줄', () =>
     assert.doesNotMatch(next(r), /결정 접기/)
     assert.deepEqual(call(r, 'docs.mjs', "m.decisionStatus('D-01')"), { id: 'D-01', ok: true })
     assert.ok(existsSync(path.join(r, 'docs/decisions/D-01-방법.md')))
+  })
+})
+
+describe('⑤ 잠긴 재현 물리기', () => {
+  test('사람 허락 없이는 물리지 않고, 물리면 .retired 로 바뀌어 재현 꼴로 돌지 않으며 RETIRED.md 에 결정·새 자리·남긴 단언·승인자가 남는다', () => {
+    const r = tmp('rail61e-')
+    put(r, '.rail/config.json', '{}')
+    put(r, '.rail/state.json', JSON.stringify({ project: 'demo', stage: 'done', milestone: null, step: null, closed: ['M5'], gates: { scene_checked: {} } }))
+    put(r, '.rail/check/M5-1/old.test.mjs', "import test from 'node:test'\ntest('old', () => { throw new Error('옛 설계') })\n")
+    put(r, '.rail/check/M5-1/keep.test.mjs', "import test from 'node:test'\ntest('keep', () => {})\n")
+    const args = ['retire', '.rail/check/M5-1/old.test.mjs', '--decision', 'D-12', '--new', 'tests/off.test.mjs:29', '--kept', '띄우지 않음']
+    assert.equal(run(r, args).code, 1)
+    ok(run(r, ['ask', 'M5-1/old.test.mjs 재현을 물릴까요? (D-12) (허락 / 거절 / 보류)']))
+    ok(run(r, ['answer', '허락', '--by', '주인']))
+    ok(run(r, args))
+    assert.ok(existsSync(path.join(r, '.rail/check/M5-1/old.test.mjs.retired')))
+    assert.match(readFileSync(path.join(r, '.rail/check/RETIRED.md'), 'utf8'), /D-12 .*M5-1\/old\.test\.mjs.*tests\/off\.test\.mjs:29.*띄우지 않음.*주인/)
+    const env = { ...process.env }
+    delete env.NODE_TEST_CONTEXT
+    const t = spawnSync(process.execPath, ['--test', '.rail/check/M5-1/*.test.mjs'], { cwd: r, encoding: 'utf8', env })
+    assert.equal(t.status, 0, t.stdout)
+    assert.match(t.stdout, /tests 1\b/)
   })
 })
