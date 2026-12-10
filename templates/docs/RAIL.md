@@ -43,6 +43,17 @@
 ## 자율 모드
 `.rail/config.json` 의 `autonomy.mode` 가 `on` 이고 커밋 정책이 `auto-local` 이면, 리더는 턴마다 `next` 를 불러 멈춤 규칙(done, human, busy, same_failure, off)을 봅니다. Orca 자동화는 `next --precheck` 의 종료 코드(할 일 있음 0, done 10, human 11, same_failure 13, busy 14, error 15, off 16)를 보고 리더를 깨웁니다. 예산 규칙은 없습니다.
 
+## 작업자 창은 어디에 어떻게 뜨나
+| 리더(레일을 돌리는 세션)를 연 쪽 | 작업자 창 | Orca 에서 보이는 곳 |
+|---|---|---|
+| 사람이 레포에서 직접 연 리더 | 리더 탭을 나눈 터미널 | 그 레포 밑 |
+| 봇(Orca 조정자)이 띄운 리더 | Orca 방식: Orca "새 에이전트 탭" 설정대로 터미널 또는 채팅 화면 | 그 레포 밑 |
+| 봇이 레일 밖에서 새로 맡긴 일 | Orca 설정대로 | 봇 밑(레일 작업자가 아님) |
+
+- 리더 탭이 꽉 차면(작업자 셋) 작업자만 있는 탭을 나누고, 나눌 수 없거나 실패하면 새 탭을 엽니다. 이때 출력에 `[새 탭]` 줄과 탭 이름이 나오고 리더가 전합니다. 작업자 창이 "이 폴더를 믿습니까?" 화면에 걸리면 그 창을 닫고 Orca 방식으로 다시 띄우므로, 사람이 연 리더에서도 채팅 화면이 섞일 수 있습니다.
+- 화면을 한 가지로 맞추려면 리더를 사람이 레포에서 직접 열거나, Orca 의 "새 에이전트 탭" 설정을 원하는 쪽으로 정합니다. 두 방식 모두 작업자는 권한을 묻지 않고 일하도록 뜹니다(Orca 방식은 Orca 설정을 따릅니다).
+- 리더가 봇이 띄운 세션이면 사람에게 묻는 질문이 그 봇에게도 갑니다. 봇이 사람 대신 답할 수 있는 것은 `.rail/config.json` 의 `coordinatorMay` 에 적은 것(시작 승인 `start`, 시험 고치기 허락 `test-edit`)뿐입니다.
+
 ## 파일
 `CLAUDE.md`(모든 세션이 처음 읽는 짧은 개발 메모, 기획서 승인 뒤 빈칸을 채우고 사람이 승인한 배운 규칙을 쌓음), `docs/PLAN.md`(기획서 목차, 틀은 `.rail/plan/template.md`), `docs/scenes/Sx.md`(장면 상세: 고침 이력·깨지는 경우), `.claude/rules/<이름>.md`(그 경로 파일을 만질 때만 읽히는 영역 상세와 규칙, 코드 지도가 영역마다 가리킴), `docs/plan/refs/`(참고 서랍), `docs/plan/Mx.md`(지금 마일스톤의 step 표), `docs/decisions/D-xx.md`(결정 상세·시제품 카드), `.rail/trial/`(가정 시험 틀과 버리는 코드), `.rail/state.json`(위치), `.rail/config.json`(검사 명령, 커밋 정책, 자율 모드, 크기 한도 `sizeKB`, 보험 부품과 꺼 둔 부품), `.rail/review/`(마지막 리뷰의 must 마다 고침 `fixed` 또는 미룸 `deferred`), `.rail/rehearsal/Mx/`(리허설 결과와 스크린샷), `.rail/check/`(확인 지시서 틀과 결과), `.rail/stale/`(낡은 시험 판정), `.rail/proto/`(시제품), `.rail/view/`(기획서 HTML 보기와 playground, git 에 넣지 않음), `.rail/reference/Mx/`(기준 화면), `.rail/log.jsonl`(사건 기록 — 레일의 효과를 재는 자료).
 
