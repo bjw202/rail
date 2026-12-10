@@ -19,7 +19,7 @@ export const SKILL_OF = { plan: 'rail-plan', decide: 'rail-plan', milestone: 'ra
 
 // ---------- 상태 표시 ----------
 // 절차의 원본은 이 파일 하나다. 스킬에는 코드가 할 수 없는 판단(인터뷰, 카드 쓰기, 지시서 내용)만 남긴다.
-export const approveHint = (doc, q, what) => `${what} 보여 주고 ask "${q}" --kind approve 로 묻고 턴을 끝내기. "맞음"이면 answer 로 남긴 뒤 ${doc} 맨 위 승인 줄을 "승인: ${today()}" 로 둔다(없으면 더하고 있으면 날짜를 바꾼다. 사람의 "맞음" 없이 쓰지 않는다)`
+export const approveHint = (doc, q, what) => `${what} 보여 주고 ask "${q}" --kind approve 로 묻고 턴을 끝내기(물을 때마다 지금 기획서로 .rail/view/plan.html 한 장을 다시 만들어 경로를 함께 알린다: 장면·마일스톤 지도·착수 전 결정(후보·추천·감수할 점)·첫날 실패 장면과 깨지면 안 되는 것·와이어프레임을 눈으로 훑게, 폰 폭에서도 읽히게. 원본은 docs/${doc} 라 약속·순서·낱말을 그대로 두고 진행률·일정을 지어내지 않으며, 주인 화면·개인 정보를 넣지 않고 바깥에 올리지 않는다). "맞음"이면 answer 로 남긴 뒤 ${doc} 맨 위 승인 줄을 "승인: ${today()}" 로 둔다(없으면 더하고 있으면 날짜를 바꾼다. 사람의 "맞음" 없이 쓰지 않는다)`
 export const roleFlag = (row) => (/마지막\s*리뷰/.test(row.role) ? 'final-review' : isFeatureRole(row) ? 'feature' : isFixRole(row) ? 'fix' : null)
 export function startHint(row) {
   const role = roleFlag(row) ?? '<feature|fix|final-review>'
@@ -43,7 +43,7 @@ export function cardHint(d, m, st) {
     return `가정 시험 — .rail/trial/template.md 를 채워 .rail/trial/${id}/spec.md 로 쓰고 버리는 코드로 같은 축 두 방법을 진짜 자료로 시험한다(리더가 하거나 하위 에이전트에 준다). 기획서 ${id} 줄에 "시험: 통과|실패|판단 보류(<기한>) · <숫자> · 감수: <한 줄>"(진짜 자료가 없으면 "통과(작은 예제 범위까지만)"), 통과한 재는 스크립트는 .rail/config.json 의 verify 에 넣는다${/실패/.test(d.why) ? '. 지금 실패라 다른 방법을 시험하거나 그 장면의 착수 전에서 빼고 범위를 줄인다' : ''}`
   const after = `사람이 고르면 answer "<답 그대로>" 뒤 기획서 ${id} 줄을 "결정: 선택함 (<고른 것>) · 이유: <사람 말> · 다시 볼 조건: <한 줄>" 로 고친다("추천대로"면 "결정: AI가 고름(위임) (<고른 것>)", 나중이면 "결정: 미룸(<기한>)")`
   if (st.human_ask) return after
-  return `기획서 ${id} 줄 아래에 후보 2~3개(하나는 가장 단순한 안, 후보마다 결과와 깨지는 장면 한 줄)와 추천을 붙여 보이고 ask "${id} 는 A/B/C 중 무엇으로 할까요? (추천대로도 됩니다)" --kind decide 로 묻고 턴을 끝내기. 봐야 아는 결정이면 먼저 docs/decisions/${id}-<이름>.md 시제품 카드("# ${id} (질문 제목)" / "마일스톤: ${m}" / "시제품: 예" / "## 질문" / "## 변주"(- p1-이름: 한두 줄, 2~3개) / "## 스크린샷"(- d-1124.png: 2026-11-24, 데스크톱 폭 1280))를 쓰고 /rail 을 다시 본다. ${after}`
+  return `기획서 ${id} 줄 아래에 후보 2~3개(하나는 가장 단순한 안, 후보마다 결과와 깨지는 장면 한 줄)와 추천을 붙여 보이고 ask "${id} 는 A/B/C 중 무엇으로 할까요? (추천대로도 됩니다)" --kind decide 로 묻고 턴을 끝내기. 간격·색·글자 크기·모서리·배치 비율·카드 밀도처럼 손잡이로 정할 수 있는 화면 결정이면 후보 줄 대신 playground 한 장(.rail/view/${id}.html, 꼴은 rail-plan 스킬)을 만들어 경로를 보이고 같은 ask 로 묻는다(답은 주인이 복사해 준 문장). 동작·속도·실제 자료가 있어야 아는 결정이면 먼저 docs/decisions/${id}-<이름>.md 시제품 카드("# ${id} (질문 제목)" / "마일스톤: ${m}" / "시제품: 예" / "## 질문" / "## 변주"(- p1-이름: 한두 줄, 2~3개) / "## 스크린샷"(- d-1124.png: 2026-11-24, 데스크톱 폭 1280))를 쓰고 /rail 을 다시 본다. ${after}`
 }
 // 닫기 전에 할 것: 기획서 "## 살아 있는 세 줄"을 이 마일스톤 동안 고치지 않았으면 고치기(장면 확인으로 갈 때 남긴 지문과 같으면 안 고친 것,
 // 지문이 없는 옛 기록이면 줄에 Mx 가 있는지 본다), 결정 접기, CLAUDE.md 코드 지도를 영역별로 다시 쓰고 영역 상세는 .claude/rules 로, 크기 줄. 관문은 아니고 다음 할 일만 알려 준다. 계획 밖 결정 수는 코드가 센 값(docs.mjs unplanned)을 적게 한다.

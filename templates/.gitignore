@@ -4,3 +4,5 @@
 # 시제품 결과와 가정 시험의 버리는 코드는 git 에 넣지 않는다. 틀(.rail/proto/template.md, .rail/trial/template.md)만 넣는다.
 .rail/proto/*/
 .rail/trial/*/
+# 기획서 HTML 보기와 playground 는 보기용이라 git 에 넣지 않는다(원본은 docs/PLAN.md 와 결정 줄).
+.rail/view/

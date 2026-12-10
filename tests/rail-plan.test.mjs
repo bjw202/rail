@@ -17,6 +17,7 @@ describe('기획 단계: 기획서 한 장', () => {
     assert.match(next(root), /T-01: "## 결정과 시험" 에 줄이 없습니다/)
     put(root, 'docs/PLAN.md', planDoc(undefined, {}, false))
     assert.match(next(root), /승인 날짜가 없습니다.*ask "이 기획서대로 갈까요\? \(맞음 \/ 고칠 문장\)" --kind approve/)
+    assert.match(next(root), /\.rail\/view\/plan\.html/, '승인을 물을 때 기획서를 HTML 한 장으로도 보인다')
     put(root, 'docs/PLAN.md', planDoc())
     assert.match(next(root), /^기획서가 승인됐습니다\. 먼저 \.rail\/config\.json 의 checkCommand\(비어 있음\)가 제품의 시험 명령인지 본다\. 타입 검사\(예: tsc --noEmit\)·린터가 있으면 함께 넣는다\. checkCommand 는 작업자가 멈출 때마다 도니 빠른 검사\(문법·타입·빠른 시험\)만 두고, 분 단위 화면 시험은 넣지 않고 마지막 리뷰 명세에 적는다\. 그다음 M0 착수 전 결정·시험으로 넘어갑니다 \(advance decide --milestone M0\)/)
     assert.equal(rail(root, 'advance', 'decide', '--milestone', 'M0').code, 0)
