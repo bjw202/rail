@@ -12,7 +12,7 @@ const allowed = new Set(ALLOW.split(',').map(key).filter(Boolean))
 
 const HINT =
   '이미 있는 시험 파일과 fixtures/ 는 작업자가 고치지 않는다. 시험이 틀렸다고 보면 고치지 말고 worker_done에 까닭을 적어라(레일 관문 규칙). ' +
-  '허락받은 작업자는 허락에 든 파일만 고칠 수 있다. 리더나 주인이 고쳐야 할 때는 환경 변수 RAIL_ALLOW_TEST_EDIT=1로 우회한다.'
+  '허락받은 작업자는 허락에 든 파일만 고칠 수 있다. 고쳐야 하면 리더는 사람에게 시험 고치기 허락을 묻는다(step 과 시험 파일 경로, 까닭을 적어).'
 
 // git이 추적하거나 스테이징한 파일 목록(인덱스) 중 pathspec에 맞는 것. Windows 에서는 대소문자를 가리지 않는다(:(icase)).
 function tracked(root, spec, literal) {

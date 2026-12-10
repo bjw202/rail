@@ -136,6 +136,7 @@ describe('설치', () => {
     const r = install(root)
     assert.equal(r.code, 0, r.err)
     assert.match(r.out, /새로 CLAUDE\.md/)
+    assert.doesNotMatch(r.out, /\[알림\] CLAUDE\.md 에 "되돌리기 어려운 일"/)
     const body = read(root, 'CLAUDE.md')
     assert.equal(body, readFileSync(path.join(ROOT, 'templates/CLAUDE.md'), 'utf8'))
     assert.ok(body.trimEnd().split('\n').length <= 15, '모든 세션에 통째로 들어가므로 짧게')
@@ -190,12 +191,13 @@ describe('설치', () => {
     assert.doesNotMatch(install(now).out, /stop:same_failure|stop:human/)
     assert.doesNotMatch(install(repo()).out, /stop:same_failure|stop:human/)
   })
-  test('이미 CLAUDE.md 가 있는 레포는 처음 설치 때도 건드리지 않는다', () => {
+  test('이미 CLAUDE.md 가 있는 레포는 처음 설치 때도 건드리지 않고, "되돌리기 어려운 일" 줄이 없으면 더하라고 알린다', () => {
     const root = repo()
     put(root, 'CLAUDE.md', '# 원래 있던 메모\r\n- 규칙 하나\r\n')
     const r = install(root)
     assert.equal(r.code, 0, r.err)
     assert.ok(!/(새로|바꿈) CLAUDE\.md/.test(r.out), r.out)
+    assert.match(r.out, /\[알림\] CLAUDE\.md 에 "되돌리기 어려운 일" 줄이 없습니다/)
     assert.equal(readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), '# 원래 있던 메모\r\n- 규칙 하나\r\n')
   })
 

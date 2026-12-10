@@ -11,11 +11,12 @@ const call = (tool_name, tool_input, env = {}) => runHook('guard-tests.mjs', { h
 const bash = (command, env = {}) => call('Bash', { command }, env)
 
 describe('시험 파일 잠금: 파일 도구', () => {
-  test('이미 있는 시험 파일 Edit 은 거절하고 우회 변수를 안내한다', () => {
+  test('이미 있는 시험 파일 Edit 은 거절하고, 사람 허락을 묻게 할 뿐 우회 변수는 알려 주지 않는다', () => {
     const r = call('Edit', { file_path: path.join(repo, 'tests/x.test.mjs') })
     assert.equal(r.code, 0)
     assert.ok(denied(r))
-    assert.match(r.stdout, /RAIL_ALLOW_TEST_EDIT=1/)
+    assert.match(r.stdout, /허락을 묻는다/)
+    assert.doesNotMatch(r.stdout, /RAIL_ALLOW_TEST_EDIT/)
   })
   test('fixtures/ 의 기존 파일도 잠근다', () => {
     assert.ok(denied(call('Write', { file_path: path.join(repo, 'fixtures/doc.txt'), content: 'z' })))
