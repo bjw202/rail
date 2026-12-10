@@ -9,9 +9,9 @@ import { isDone, readPlan } from './plan.mjs'
 import { readEvents } from './state.mjs'
 import { openWorkers } from './workers.mjs'
 
-export const checkFile = (step) => path.join(F.check, `${step}.json`)
+export const REPEAT_FIX = '같은 약속이 또 깨졌는가 — 이 must 가 기획서 "깨지면 안 되는 것"이나 같은 D-xx 에 걸리고 앞 마일스톤 기록(.rail/check/*.json, .rail/review/*.json)에도 그 약속의 must 가 있었다면, 그 길만 막지 말고 묻는다: 이 약속에 들어오는 길(명령·옵션·별칭·출구)이 몇 개인가, 모두 한 자리를 지나는가? 지키는 자리를 코드 한 곳으로 모으고, 길 목록을 세어 모든 길이 그 자리를 지나는지 보는 시험(새 길이 그 자리를 안 지나면 실패)을 완료 기준에 더한다'
 export function readCheck(step) {
-  const text = read(checkFile(step))
+  const text = read(path.join(F.check, `${step}.json`))
   if (text === null) return null
   try {
     const c = JSON.parse(text)
@@ -50,7 +50,7 @@ export function featureHint(st, row, startHint, after, commit = '') {
     building: `작업자의 worker_done 이 오면 ${after(s)} → 확인 step`,
     check: `확인 step — ${c?.error ? `${c.error}. ` : '만든 작업자의 보고에 코드 지도와 다른 구조(새 폴더·모듈, 다른 자료 길)가 있으면 CLAUDE.md "## 코드 지도" 그 줄을 고쳐 이 기능 커밋에 함께 넣는다(리더만 고친다). '}${checkSpec}`,
     checking: `확인 작업자의 worker_done 이 오면 worker done ${s}-check, 그다음 .rail/check/${s}.json 의 must 를 본다`,
-    fix: `고침 step — 확인이 꼭 고칠 것 ${c?.must?.length}건을 냈습니다. 먼저 ${keep}. 그다음 must 목록과 재현 시험 경로를 넣은 .orchestration/${s}-fix-spec.md(완료 기준: node --test '.rail/check/${s}/*.test.mjs' 와 전체 node --test 통과, 재현 시험은 고치지 않고, 고친 뒤 tests/ 의 새 파일로 복사해 검사 명령이 돌게 한다. 같은 것을 보는 시험이 이미 있으면 복사하지 않는다)로 worker start ${s}-fix --agent claude --role fix. must 가 이번 마일스톤에 생긴 시험 파일을 가리키면 worker start 가 묻지 않고 그 작업자에 시험 고치기를 붙인다(그 밖의 잠긴 시험은 지금처럼 사람에게 묻는다)`,
+    fix: `고침 step — 확인이 꼭 고칠 것 ${c?.must?.length}건을 냈습니다. 먼저 ${keep}. 그다음 must 목록과 재현 시험 경로를 넣은 .orchestration/${s}-fix-spec.md(완료 기준: node --test '.rail/check/${s}/*.test.mjs' 와 전체 node --test 통과, 재현 시험은 고치지 않고, 고친 뒤 tests/ 의 새 파일로 복사해 검사 명령이 돌게 한다. 같은 것을 보는 시험이 이미 있으면 복사하지 않는다. ${REPEAT_FIX})로 worker start ${s}-fix --agent claude --role fix. must 가 이번 마일스톤에 생긴 시험 파일을 가리키면 worker start 가 묻지 않고 그 작업자에 시험 고치기를 붙인다(그 밖의 잠긴 시험은 지금처럼 사람에게 묻는다)`,
     fixing: `고침 작업자의 worker_done 이 오면 ${after(`${s}-fix`)} → ${done}`,
     ready: `확인 끝(must ${c?.must?.length ?? 0}건, nice ${c?.nice?.length ?? 0}건) — ${keep}(이미 했으면 건너뜀). ${c?.must?.length && commit ? `고친 코드 — ${commit} 고침 보고에 지도와 다른 구조가 있으면 코드 지도도 함께 고친다. ` : ''}그다음 ${done}`
   }[k]

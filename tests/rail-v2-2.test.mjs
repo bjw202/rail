@@ -43,6 +43,7 @@ describe('독립된 step 동시 진행', () => {
     const s = rail(root, 'status').out
     assert.match(s, /M0 · step 진행 \(M0-2a, M0-2b\)/)
     assert.match(s, /step M0-2a, M0-2b 동시 진행 중/)
+    assert.match(s, /둘째 step 이 합쳐진 직후.*checkCommand/, '동시에 돈 step 이 합쳐진 뒤 전체 검사를 한 번 돌린다')
     assert.deepEqual(JSON.parse(rail(root, 'status', '--json').out).steps.map((x) => x.mark), ['✅', '⏳', '⏳', '  '])
     ok(rail(root, 'step-done', 'M0-2b', '--note', '먼저 끝남'))
     assert.equal(state(root).step, 'M0-2a', '남은 진행 중 step 을 가리킨다')
