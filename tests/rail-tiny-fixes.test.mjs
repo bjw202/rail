@@ -287,8 +287,6 @@ describe('⑤ 기능이 아닌 줄의 닫힌 작업자', () => {
     const log = [line('worker_start', 'M0', { step: 'M0-2', terminal: 'term_r', dispatch: 'ctx_r' }, 60_000), line('worker_closed', 'M0', { step: 'M0-2', terminal: 'term_r' })]
     const next = status(repo({ rows, log })).next
     assert.match(next, /^step M0-2 진행 중 — 작업자를 닫았습니다 — 커밋 관문: .* → step-done M0-2 --note "<시험 결과 한 줄>" \[--commit <해시>\]\. \.rail\/review\/M0-2\.json 에 must 가 있으면 step-done 뒤 표에 맡는 쪽 "고침" 줄/)
-    // 같은 약속이 또 깨졌으면 길 하나 막기 대신 길을 세는 물음이 나온다.
-    assert.match(next, /들어오는 길.*몇 개인가/)
     assert.doesNotMatch(next, /명세 \.orchestration\/M0-2-spec\.md 를 쓰고/)
     // 아직 작업자를 띄우지 않았으면 예전처럼 명세와 worker start.
     assert.match(status(repo({ rows })).next, /명세 \.orchestration\/M0-2-spec\.md 를 쓰고 worker start M0-2/)

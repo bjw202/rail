@@ -55,6 +55,7 @@ describe('① 마지막 리뷰의 must 처리', () => {
     assert.equal(a.code, 1)
     assert.match(a.err, /마지막 리뷰 M0-2 의 must 2건이 처리되지 않았습니다\(#1 결함 1 이 보인다 \/ #2 결함 2 이 보인다\)\. \.rail\/review\/M0-2\.json 의 그 must 에 "fixed": "<고친 step> <커밋>"/)
     assert.match(next(r), /^M0 step 이 모두 끝났습니다\. 먼저 마지막 리뷰 M0-2 의 must 2건이 처리되지 않았습니다/)
+    assert.match(next(r), /들어오는 길.*몇 개인가/, '같은 약속이 또 깨졌으면 길 하나 막기 대신 길을 세는 물음이 나온다')
     const u = JSON.parse(run(r, ['usage', '--json']).out).parts.find((p) => p.id === 'review-must')
     assert.equal(u.by.M0.blocked, 1)
   })
