@@ -9,7 +9,7 @@ import { askOrca, orca } from './orca.mjs'
 import { findIn, openWorkers } from './workers.mjs'
 
 // ---------- 시식용 시제품 ----------
-// 화면·배치·속도처럼 봐야 아는 결정은 카드에 "시제품: 예", "## 변주"(2~3개), "## 스크린샷"(찍을 화면)을 둔다.
+// 동작·속도·실제 자료가 있어야 아는 결정은(손잡이로 정할 화면 결정은 playground 한 장) 카드에 "시제품: 예", "## 변주"(2~3개), "## 스크린샷"(찍을 화면)을 둔다.
 // 변주마다 새 작업 공간에 작업자를 띄워 버릴 시제품을 실제 데이터로 만들고, 기록이 다 모이면 카드에 표와 비교 페이지를 붙여 한 번 묻는다.
 export const PROTO_DIR = path.join(ROOT, '.rail/proto')
 // 절대 경로: /… 또는 Windows 의 C:\… · \\서버\….
@@ -39,7 +39,7 @@ export function protoCard(id) {
 export function cardProblems(c, id) {
   if (!c) return [`${id} 결정 카드 파일이 없습니다`]
   const p = []
-  if (!c.on) p.push(`${id} 에 "시제품: 예" 줄이 없습니다 (화면·배치·속도처럼 봐야 아는 결정만 시제품을 붙입니다)`)
+  if (!c.on) p.push(`${id} 에 "시제품: 예" 줄이 없습니다 (동작·속도·실제 자료가 있어야 아는 결정만 시제품을 붙입니다. 손잡이로 정할 화면 결정은 playground 한 장)`)
   if (c.variants.length < 2 || c.variants.length > 3) p.push(`"## 변주" 절에 변주가 2~3개여야 합니다 (지금 ${c.variants.length}개, "- p1-grid: 한두 줄 설명" 꼴)`)
   if (!c.shots.length) p.push('"## 스크린샷" 절에 찍을 화면이 없습니다 ("- d-1124.png: 2026-11-24, 폭 1280" 꼴)')
   return p

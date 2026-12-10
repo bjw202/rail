@@ -219,7 +219,7 @@ cd C:\projects\my-app; rail-install
 | `plan approve <Mx> … --said "<사람 말>"` | 뒤 마일스톤 기능 목록 미리 승인 |
 | `worktree [list] \| merge <step> \| clean` | 작업자 worktree 다루기 |
 | `log <사건> [json]` | 사건 기록에 한 줄 |
-| `proto start\|record\|card\|pick` | 시제품(봐야 아는 결정에 붙이는 버리는 화면) |
+| `proto start\|record\|card\|pick` | 시제품(동작·속도·실제 자료가 있어야 아는 결정에 붙이는 버리는 화면) |
 
 `leader`, `precompact` 는 훅이 부르는 명령이라 직접 쓸 일이 없습니다. 명령마다 어느 모듈이 일하는지는 [HOW-IT-WORKS 4절](HOW-IT-WORKS.md#4-모듈-지도)에 있습니다.
 
