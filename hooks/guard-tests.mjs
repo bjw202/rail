@@ -11,7 +11,7 @@ const key = (f) => caseKey(String(f).trim().replace(/\\/g, '/').replace(/^\.\//,
 const allowed = new Set(ALLOW.split(',').map(key).filter(Boolean))
 
 const HINT =
-  '이미 있는 시험 파일과 fixtures/ 는 작업자가 고치지 않는다. 시험이 틀렸다고 보면 고치지 말고 worker_done에 까닭을 적어라(레일 관문 규칙). ' +
+  '이미 있는 시험 파일과 fixtures/ 는 작업자가 고치지 않는다. python·node 쪽지로도 쓰지 않는다. 시험이 틀렸다고 보면 고치지 말고 worker_done에 까닭을 적어라(레일 관문 규칙). ' +
   '허락받은 작업자는 허락에 든 파일만 고칠 수 있다. 고쳐야 하면 리더는 사람에게 시험 고치기 허락을 묻는다(step 과 시험 파일 경로, 까닭을 적어).'
 
 // git이 추적하거나 스테이징한 파일 목록(인덱스) 중 pathspec에 맞는 것. Windows 에서는 대소문자를 가리지 않는다(:(icase)).
@@ -32,8 +32,17 @@ function lockedFile(root, cwd, filePath) {
 
 // ---- Bash·PowerShell 명령 훑기(최선의 노력) ----
 
-function stripHeredocs(cmd) {
-  return cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g, '\n')
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2(?=\n|$)/g
+const stripHeredocs = (cmd) => cmd.replace(HEREDOC, '\n')
+
+// 인터프리터에 넘긴 쪽지(-c·-e 뒤 글, heredoc 본문) 안의 쓰기는 낱말로 읽어 낼 수 없다.
+// 쪽지에 쓰기 낱말과 잠긴 시험 파일 경로가 함께 있으면 막는다. 읽기만 하는 쪽지와 `node --test <시험>` 은 지나간다.
+const INTERP = /^(python[\d.]*|node|deno|bun|ruby|perl|php)$/
+const WRITES = /write|append|unlink|remove|rename|truncate|rmSync|copy|['"][wax]b?\+?['"]/i
+function lockedInScript(root, text) {
+  if (!WRITES.test(text)) return null
+  const t = caseKey(text.replace(/\\+/g, '/'))
+  return tracked(root, '.', false).find((f) => isTestPath(f) && !allowed.has(f) && t.includes(f)) ?? null
 }
 
 // 따옴표와 이스케이프 글자(Bash 는 \, PowerShell 은 `)를 읽는 단순한 셸 낱말 쪼개기. 연산자(; & | < > 줄바꿈)는 따로 뗀다.
@@ -142,6 +151,7 @@ function targetsOf(words) {
     const ci = args.findIndex((a) => (ps ? /^-c(ommand)?$/i : /^-[a-zA-Z]*c/).test(a))
     if (ci >= 0 && args[ci + 1]) return { targets: [], nested: [{ cmd: args[ci + 1], ps }] }
   }
+  if (INTERP.test(name)) return { targets: [], nested: [], script: args[args.findIndex((a) => /^(-[a-zA-Z]*[ce]|--eval)$/.test(a)) + 1] ?? '' }
   return { targets: [], nested: [] }
 }
 
@@ -159,7 +169,9 @@ function lockedByShell(root, cwd, command, ps, depth = 0) {
   if (depth > 3) return null
   const cmds = splitCommands(ps ? tokenize(command, '`') : tokenize(stripHeredocs(command)))
   for (const { words, redirects } of cmds) {
-    const { targets, nested } = targetsOf(words)
+    const { targets, nested, script } = targetsOf(words)
+    const inScript = script === undefined ? null : lockedInScript(root, [script, ...(ps ? [] : [...command.matchAll(HEREDOC)].map((m) => m[3]))].join('\n'))
+    if (inScript) return inScript
     for (const word of [...redirects, ...targets]) {
       const hit = lockedWord(root, cwd, word, ps)
       if (hit) return hit

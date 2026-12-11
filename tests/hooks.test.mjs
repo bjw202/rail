@@ -54,14 +54,19 @@ describe('시험 파일 잠금: Bash', () => {
     ['rm', 'rm -f tests/x.test.mjs'],
     ['fixtures rm', 'rm fixtures/doc.txt'],
     ['git restore', 'git restore tests/x.test.mjs'],
-    ['sh -c 안', 'sh -c "rm tests/x.test.mjs"']
+    ['sh -c 안', 'sh -c "rm tests/x.test.mjs"'],
+    ['python 쪽지 안 쓰기', "python3 - <<'EOF'\np='tests/x.test.mjs'\nopen(p,'w').write('z')\nEOF"],
+    ['node -e 쓰기', `node -e "require('fs').writeFileSync('tests/x.test.mjs','z')"`]
   ])
     test(`${name} → 거절`, () => assert.ok(denied(bash(cmd))))
   for (const [name, cmd] of [
     ['cat', 'cat tests/x.test.mjs'],
     ['새 시험 파일', 'echo hi > tests/brand-new.test.mjs'],
     ['2>&1', 'node --test 2>&1 | tail -5'],
-    ['따옴표 안 글', 'git commit -m "rm tests/x.test.mjs"']
+    ['따옴표 안 글', 'git commit -m "rm tests/x.test.mjs"'],
+    ['python 쪽지 읽기', "python3 - <<'EOF'\nprint(open('tests/x.test.mjs').read())\nEOF"],
+    ['시험 실행', 'node --test tests/x.test.mjs'],
+    ['쪽지 아닌 heredoc 글', "cat > notes.md <<'EOF'\nwrite tests/x.test.mjs\nEOF"]
   ])
     test(`${name} → 허용`, () => assert.equal(denied(bash(cmd)), false))
   test('우회 변수가 있으면 Bash 도 통과한다', () => assert.equal(denied(bash('rm tests/x.test.mjs', { RAIL_ALLOW_TEST_EDIT: '1' })), false))
