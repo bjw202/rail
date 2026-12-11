@@ -65,8 +65,9 @@ describe('시험 파일 잠금: Bash', () => {
     ['2>&1', 'node --test 2>&1 | tail -5'],
     ['따옴표 안 글', 'git commit -m "rm tests/x.test.mjs"'],
     ['python 쪽지 읽기', "python3 - <<'EOF'\nprint(open('tests/x.test.mjs').read())\nEOF"],
+    ['python 쪽지가 다른 파일에 쓰는 글 속 언급', "python3 - <<'EOF'\nopen('notes.md','w').write('본 곳: `tests/x.test.mjs`')\nEOF"],
     ['시험 실행', 'node --test tests/x.test.mjs'],
-    ['쪽지 아닌 heredoc 글', "cat > notes.md <<'EOF'\nwrite tests/x.test.mjs\nEOF"]
+    ['쪽지 아닌 heredoc 글 뒤 node 실행', "cat > notes.md <<'EOF'\nwrite tests/x.test.mjs\nEOF\nnode --test"]
   ])
     test(`${name} → 허용`, () => assert.equal(denied(bash(cmd)), false))
   test('우회 변수가 있으면 Bash 도 통과한다', () => assert.equal(denied(bash('rm tests/x.test.mjs', { RAIL_ALLOW_TEST_EDIT: '1' })), false))

@@ -35,14 +35,16 @@ function lockedFile(root, cwd, filePath) {
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2(?=\n|$)/g
 const stripHeredocs = (cmd) => cmd.replace(HEREDOC, '\n')
 
-// 인터프리터에 넘긴 쪽지(-c·-e 뒤 글, heredoc 본문) 안의 쓰기는 낱말로 읽어 낼 수 없다.
-// 쪽지에 쓰기 낱말과 잠긴 시험 파일 경로가 함께 있으면 막는다. 읽기만 하는 쪽지와 `node --test <시험>` 은 지나간다.
-const INTERP = /^(python[\d.]*|node|deno|bun|ruby|perl|php)$/
+// 인터프리터에 넘긴 쪽지(-c·-e 뒤 글, 그 인터프리터 줄에 붙은 heredoc 본문) 안의 쓰기는 낱말로 읽어 낼 수 없다.
+// 쪽지에 쓰기 낱말이 있고 잠긴 시험 파일 경로가 따옴표로 싼 글 하나로(파일 이름으로) 적혀 있으면 막는다. 읽기만 하는 쪽지, 글 속에 경로를 언급만 한 쪽지, `node --test <시험>` 은 지나간다.
+const INTERP = 'python[\\d.]*|node|deno|bun|ruby|perl'
+const FED = new RegExp(`(?:^|[\\n;&|(])\\s*(?:\\S*/)?(?:${INTERP})\\b[^\\n;&|<]*${HEREDOC.source}`, 'g')
 const WRITES = /write|append|unlink|remove|rename|truncate|rmSync|copy|['"][wax]b?\+?['"]/i
 function lockedInScript(root, text) {
   if (!WRITES.test(text)) return null
   const t = caseKey(text.replace(/\\+/g, '/'))
-  return tracked(root, '.', false).find((f) => isTestPath(f) && !allowed.has(f) && t.includes(f)) ?? null
+  const named = (f) => ["'", '"'].some((q) => t.includes(q + f + q) || t.includes('/' + f + q))
+  return tracked(root, '.', false).find((f) => isTestPath(f) && !allowed.has(f) && named(f)) ?? null
 }
 
 // 따옴표와 이스케이프 글자(Bash 는 \, PowerShell 은 `)를 읽는 단순한 셸 낱말 쪼개기. 연산자(; & | < > 줄바꿈)는 따로 뗀다.
@@ -151,7 +153,8 @@ function targetsOf(words) {
     const ci = args.findIndex((a) => (ps ? /^-c(ommand)?$/i : /^-[a-zA-Z]*c/).test(a))
     if (ci >= 0 && args[ci + 1]) return { targets: [], nested: [{ cmd: args[ci + 1], ps }] }
   }
-  if (INTERP.test(name)) return { targets: [], nested: [], script: args[args.findIndex((a) => /^(-[a-zA-Z]*[ce]|--eval)$/.test(a)) + 1] ?? '' }
+  const ei = args.findIndex((a) => /^(-[a-zA-Z]*[ce]|--eval)$/.test(a))
+  if (ei >= 0 && new RegExp(`^(${INTERP})$`).test(name)) return { targets: [], nested: [], script: args[ei + 1] ?? '' }
   return { targets: [], nested: [] }
 }
 
@@ -167,10 +170,12 @@ function lockedWord(root, cwd, word, ps) {
 // ps: PowerShell 도구의 명령(이스케이프는 `, 경로의 \ 는 구분자). heredoc 은 Bash 에만 있다.
 function lockedByShell(root, cwd, command, ps, depth = 0) {
   if (depth > 3) return null
+  const fed = ps ? null : lockedInScript(root, [...command.matchAll(FED)].map((m) => m[3]).join('\n'))
+  if (fed) return fed
   const cmds = splitCommands(ps ? tokenize(command, '`') : tokenize(stripHeredocs(command)))
   for (const { words, redirects } of cmds) {
     const { targets, nested, script } = targetsOf(words)
-    const inScript = script === undefined ? null : lockedInScript(root, [script, ...(ps ? [] : [...command.matchAll(HEREDOC)].map((m) => m[3]))].join('\n'))
+    const inScript = script && lockedInScript(root, script)
     if (inScript) return inScript
     for (const word of [...redirects, ...targets]) {
       const hit = lockedWord(root, cwd, word, ps)
