@@ -147,7 +147,9 @@ describe('① 기능 단위: 기능 작업자 뒤 확인 step', () => {
     const root = repo({ log: [startedAs('M0-1'), closed('M0-1')] })
     const next = status(root).next
     assert.match(next, /확인 step — 만든 작업자의 보고에 코드 지도와 다른 구조\(새 폴더·모듈, 다른 자료 길\)가 있으면 CLAUDE\.md "## 코드 지도" 그 줄을 고쳐 이 기능 커밋에 함께 넣는다\(리더만 고친다\)\. \.rail\/check\/template\.md 의 빈칸만 채워/)
-    assert.match(next, /만든 작업자의 대화·보고서 해석은 넣지 않는다/)
+    assert.match(next, /만든 작업자의 대화·보고서 해석은 넣지 않/)
+    // 이미 돈 느린 확인의 실행 기록을 옮길 칸 이름이 리더 안내와 확인 틀에서 따로 놀지 않는다.
+    for (const s of [next, readFileSync(new URL('../templates/.rail/check/template.md', import.meta.url), 'utf8')]) assert.match(s, /이미 돈 느린 확인/)
     assert.match(next, /worker start M0-1-check --agent claude --role check/)
     const r = run(root, ['step-done', 'M0-1', '--note', '됨'])
     assert.equal(r.code, 1)
@@ -201,6 +203,7 @@ describe('① 기능 단위: 기능 작업자 뒤 확인 step', () => {
     assert.match(n, /자기 파일을 갖게 나눈다/)
     assert.match(n, /상태의 주인/)
     assert.match(n, /무거운 전체 화면 시험은 기능 줄에 넣지 않고 마지막 리뷰 줄의 완료 기준에 적어/)
+    assert.match(n, /지난번에 실제로 걸린 분/)
     assert.doesNotMatch(n, /기능 하나|겹치지 않게/)
   })
 
