@@ -3,10 +3,10 @@
 맨 위가 가장 새 판입니다. 판마다 날짜, 커밋, 무엇이 바뀌었나, 왜, 이미 설치한 레포에 미치는 영향을 적습니다.
 이미 설치한 레포에 새 판을 넣으려면 그 레포에서 `node <레일 저장소>/scripts/install.mjs` 를 다시 칩니다. 레일 파일(`.rail/bin`, `.rail/hooks`, `.claude/skills/rail*`, `.rail/plan/template.md` 같은 틀, `docs/RAIL.md`)은 새로 쓰이고(레포가 덧붙인 줄은 설치 출력에 보이고 `.rail/install-removed.md` 에 남습니다), `.rail/config.json`·`CLAUDE.md`·기획서·기록은 그대로 둡니다. 그래서 설정을 켜야 하는 변경은 손으로 적어야 합니다.
 
-## 2026-12-22 · 02cfce7, cd24b7e — Claude 작업자 생각 깊이 설정(기본 medium)과 시험 범위·틀린 지적 문장(실행 코드·스킬 줄 수 그대로)
+## 2026-12-22 · 02cfce7, cd24b7e, ea31150 — Claude 작업자 생각 깊이 설정(기본 medium)과 시험 범위·틀린 지적 문장(실행 코드·스킬 줄 수 그대로)
 
 **무엇이 바뀌었나**
-- 새 설정 `workerEfforts`: Claude 작업자의 생각 깊이(`--effort`)를 역할마다 정합니다. 꼴은 `{ "default": "medium", "feature": "high" }` 이고 역할 → `default` → `medium` 순으로 찾습니다. 빈 문자열이면 넘기지 않아 Claude Code 자체 설정을 따릅니다(역할 값이 빈 문자열이면 `default` 로 떨어지지 않습니다). 창 나누기 방식과 Orca 방식 모두 넘깁니다. 시제품 작업자는 그대로입니다.
+- 새 설정 `workerEfforts`: Claude 작업자의 생각 깊이(`--effort`)를 역할마다 정합니다. 꼴은 `{ "default": "medium", "feature": "high" }` 이고 역할 → `default` → `medium` 순으로 찾습니다. 빈 문자열이면 넘기지 않아 Claude Code 자체 설정을 따릅니다(역할 값이 빈 문자열이면 `default` 로 떨어지지 않습니다). 창 나누기 방식과 Orca 방식 모두 넘깁니다. 시제품 작업자는 그대로입니다. README 설정 표와 docs/RAIL.md 에 설명을 더했습니다.
 - 값은 검사하지 않습니다. `claude --help`(2.1.354)는 low·medium·high·xhigh·max 를 적고, 공식 문서(cli-reference)는 ultracode 도 적습니다. 모델마다 쓸 수 있는 값이 다릅니다.
 - 기능·고침 지시서에 붙는 "## 시험 (레일이 붙임)" 절에 한 항목을 더했습니다: 고치는 동안은 바뀐 부분의 시험만, 빠른 전체(`checkCommand`)는 끝에 한 번. 이미 통과한 시험 되풀이와 시키지 않은 성능 재기·옛 판과 새 판 견주기를 하지 않고, 시키지 않은 일은 보고에만 적습니다. 재현이 어려운 버그와 위험한 변경(데이터 옮기기 등)은 필요한 만큼 확인합니다. 같은 절의 느린 확인 항목은 "느린 전체"로 구별했습니다.
 - "빠른 전체 시험은 매번 돌린다"고 적던 두 곳(step 표 만들기 안내, `skills/rail-milestone/SKILL.md`)을 "끝에 한 번, 멈출 때 훅도 돌린다"로 맞췄습니다. 훅은 그대로입니다.
