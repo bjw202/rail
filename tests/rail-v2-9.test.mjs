@@ -170,6 +170,7 @@ describe('① 기능 단위: 기능 작업자 뒤 확인 step', () => {
     const root = repo({ log: [startedAs('M0-1'), closed('M0-1'), startedAs('M0-1-check'), closed('M0-1-check')] })
     writeCheck(root, { must: [{ what: '빈 날에 합계가 NaN', repro: '.rail/check/M0-1/empty.test.mjs' }], nice: [] })
     assert.match(status(root).next, /고침 step — 확인이 꼭 고칠 것 1건.*worker start M0-1-fix --agent claude --role fix/)
+    assert.match(status(root).next, /재현되지 않/, '틀린 지적을 어떻게 다룰지도 안내한다')
     assert.match(status(root).next, /node --test '\.rail\/check\/M0-1\/\*\.test\.mjs'/)
     assert.match(run(root, ['step-done', 'M0-1', '--note', '됨']).err, /고침 작업자 M0-1-fix 가 끝나지 않았습니다/)
     put(root, '.rail/log.jsonl', readFileSync(path.join(root, '.rail/log.jsonl'), 'utf8') + [startedAs('M0-1-fix'), closed('M0-1-fix')].join('\n') + '\n')

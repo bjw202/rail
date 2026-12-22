@@ -215,7 +215,7 @@ describe('③-1 리더가 Orca 작업자일 때', () => {
     const { codexOrcaArgs } = await import('../scripts/lib/config.mjs')
     assert.deepEqual(codexOrcaArgs({ model: 'gpt-6.2-sol', effort: '' }), ['--model', 'gpt-6.2-sol'])
   })
-  test('회사 설정(codexRoles 에서 마지막 리뷰·감사를 빼고 workerModels 에 Claude 모델)이면 그 역할이 Claude 로 뜨고, 두 길 모두 Codex 모델·생각 깊이가 붙지 않는다', async () => {
+  test('회사 설정(codexRoles 에서 마지막 리뷰·감사를 빼고 workerModels 에 Claude 모델)이면 그 역할이 Claude 로 뜨고, 두 길 모두 Codex 모델·생각 깊이가 아니라 Claude 의 것이 붙는다', async () => {
     const { agentOf } = await import('../scripts/lib/config.mjs')
     const config = { commitPolicy: 'auto-local', codexRoles: [], workerModels: { 'final-review': 'opus', audit: 'opus' } }
     assert.deepEqual(['final-review', 'audit'].map((r) => agentOf(r, config)), ['claude', 'claude'])
@@ -224,13 +224,26 @@ describe('③-1 리더가 Orca 작업자일 때', () => {
     const o = fakeOrca(a, { split: 'ok' })
     ok(review(a, o.env))
     const cmd = o.calls().find((x) => x[1] === 'split')
-    assert.match(cmd[cmd.indexOf('--command') + 1], /^claude --model opus /)
+    assert.match(cmd[cmd.indexOf('--command') + 1], /^claude --model opus --effort medium /, 'workerEfforts 칸이 없으면 medium')
     const w = workerRepo(config)
     const v = asWorker(w)
     ok(review(w, v.env))
     const s = v.calls().find((x) => x[1] === 'worker-start')
-    assert.deepEqual([s[s.indexOf('--agent') + 1], s[s.indexOf('--model') + 1]], ['claude', 'opus'])
-    assert.doesNotMatch(JSON.stringify([...o.calls(), ...v.calls()]), /gpt-6\.2-sol|--effort|model_reasoning_effort/)
+    assert.deepEqual([s[s.indexOf('--agent') + 1], s[s.indexOf('--model') + 1], s[s.indexOf('--effort') + 1]], ['claude', 'opus', 'medium'])
+    assert.doesNotMatch(JSON.stringify([...o.calls(), ...v.calls()]), /gpt-6\.2-sol|model_reasoning_effort/)
+  })
+  test('Claude 작업자의 생각 깊이는 workerEfforts 의 역할 → default 순이고, 빈 문자열이면 두 길 모두 --effort 를 넘기지 않는다', () => {
+    const launched = (workerEfforts) => [fakeOrca, asWorker].map((orcaOf) => {
+      const root = workerRepo({ commitPolicy: 'auto-local', workerEfforts })
+      const o = orcaOf(root, { split: 'ok' })
+      ok(run(root, ['worker', 'start', 'M0-1', '--agent', 'claude', '--role', 'feature'], o.env))
+      const c = o.calls().find((x) => x[1] === (orcaOf === fakeOrca ? 'split' : 'worker-start'))
+      return (orcaOf === fakeOrca ? c[c.indexOf('--command') + 1] : c.join(' ')).match(/--effort (\S+)/)?.[1] ?? null
+    })
+    assert.deepEqual(launched({ default: 'low', feature: 'high' }), ['high', 'high'], '역할 값이 이긴다')
+    assert.deepEqual(launched({ default: 'low', check: 'high' }), ['low', 'low'], '역할 값이 없으면 default')
+    assert.deepEqual(launched({ default: '' }), [null, null], 'default 가 빈 문자열이면 넘기지 않는다')
+    assert.deepEqual(launched({ default: 'low', feature: '' }), [null, null], '역할 값이 빈 문자열이면 default 로 떨어지지 않는다')
   })
   test('작업자로 알아보지 못했어도 Orca 가 --terminal 을 거절하면 그 창을 닫고 Orca 방식으로 한 번 다시 띄운다', () => {
     const root = workerRepo()

@@ -362,6 +362,7 @@ else say({ ok: true, result: {} })
     for (const w of ['컴퓨터 상태', 'HOME', '사진']) assert.match(spec('M0-1').split('## 시험 (레일이 붙임)')[1], new RegExp(w), `(마) 시험 절은 주인 컴퓨터 상태와 사진 범위도 말한다: ${w}`)
     assert.equal(spec('M0-1').split('## 시험 (레일이 붙임)')[1].split('떼어 돌린다').length - 1, 1, '(바) 시험 절은 느린 확인은 가장 작은 조각을 떼어 돌리라고 한 번 말한다')
     assert.match(spec('M0-1').split('## 시험 (레일이 붙임)')[1], /로그 자리/, '(사) 10분 넘게 걸린 확인은 걸린 분을 보고에 적게 한다')
+    assert.match(spec('M0-1').split('## 시험 (레일이 붙임)')[1], /바뀐 부분의 시험만/, '(아) 고치는 동안은 바뀐 부분의 시험만 돌리게 한다')
     // 자동으로 붙는 절이 없는 리허설은 스킬이, 확인은 틀이 같은 두 규칙을 말한다.
     for (const f of ['skills/rail-check/SKILL.md', 'templates/.rail/check/template.md']) for (const w of ['컴퓨터 상태', 'HOME', '화면 전체']) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), new RegExp(w), `${f}: ${w}`)
   })

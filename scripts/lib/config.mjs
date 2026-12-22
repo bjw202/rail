@@ -14,8 +14,9 @@ export function loadConfig() {
   }
 }
 export const commitPolicy = (v = loadConfig()[POLICIES.commit.key]) => (POLICIES.commit.values.includes(v) ? v : POLICIES.commit.default)
-// 작업자 역할별 Claude 모델(workerModels): 역할 → default → opus. Codex 작업자는 codex 칸의 모델·생각 깊이: 칸이 없으면 기본값, 빈 문자열이면 넘기지 않는다(~/.codex/config.toml 을 따름).
+// 작업자 역할별 Claude 모델(workerModels): 역할 → default → opus. 생각 깊이(workerEfforts): 역할 → default → medium, 빈 문자열이면 넘기지 않는다(Claude Code 설정을 따름). --effort 값은 low·medium·high·xhigh·max(claude --help 2.1.354), 공식 문서 cli-reference 는 ultracode 도 적는다. Codex 작업자는 codex 칸의 모델·생각 깊이: 칸이 없으면 기본값, 빈 문자열이면 넘기지 않는다(~/.codex/config.toml 을 따름).
 export const workerModel = (role, m = loadConfig().workerModels ?? {}) => [m[role], m.default].find((v) => typeof v === 'string' && v.trim())?.trim() ?? 'opus'
+export const workerEffort = (role, e = loadConfig().workerEfforts ?? {}) => [e[role], e.default, 'medium'].find((v) => typeof v === 'string').trim()
 export const codexModel = (c = loadConfig().codex ?? {}) => ({ model: typeof c.model === 'string' ? c.model.trim() : 'gpt-6.2-sol', effort: typeof c.effort === 'string' ? c.effort.trim() : 'medium' })
 // Orca worker-start 인자. Orca 는 --effort 에 --model 을 요구해 모델이 비면 effort 도 뺀다.
 export const codexOrcaArgs = ({ model, effort } = codexModel()) => (model ? ['--model', model, ...(effort ? ['--effort', effort] : [])] : [])
@@ -37,8 +38,7 @@ export const AUTONOMY_DEFAULT = {
   alertWorkerMinutes: 60
 }
 export function autonomy() {
-  const c = loadConfig().autonomy
-  const a = c && typeof c === 'object' && !Array.isArray(c) ? c : {}
+  const a = loadConfig().autonomy ?? {}
   const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d)
   return {
     mode: a.mode === 'on' ? 'on' : 'off',

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { ROOT, WIN, answerValue, fail, gitIn, lastLines, out, read } from './core.mjs'
 import { isTestPath } from '../../hooks/lib.mjs'
 import { readCheck } from './check.mjs'
-import { autonomyOn, codexModel, codexOrcaArgs, workerModel, workerPermission } from './config.mjs'
+import { codexModel, codexOrcaArgs, workerEffort, workerModel, workerPermission } from './config.mjs'
 import { isOrcaWorker, isSettled, orca } from './orca.mjs'
 import { isActive, isDone, readPlan } from './plan.mjs'
 import { RULES_MARK, rulesText } from './rules.mjs'
@@ -72,11 +72,11 @@ export function chooseSplit(layout, leader, workerTerms) {
 // 작업자는 무인 진행을 위해 권한 확인을 끄고 뜬다(README "안전장치"). 정책이 끄기를 막은 PC 의 Claude 작업자는 auto 모드로 뜬다(config.mjs workerPermission).
 export const shq = (s, win = WIN) => (win ? `'${String(s).replace(/'/g, "''")}'` : `'${String(s).replace(/'/g, `'\\''`)}'`)
 // testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1). codex: Codex 작업자의 { model, effort }(config.mjs codexModel), 빈 값은 넘기지 않는다.
-export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', permission = 'skip', codex = {} } = {}) {
+export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', effort = '', permission = 'skip', codex = {} } = {}) {
   const v = testEdit === true ? '1' : Array.isArray(testEdit) && testEdit.length ? shq(testEdit.join(','), win) : null
   const [pre, arg] = [`${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`, (s) => (/^[\w.=-]+$/.test(s) ? s : shq(s, win))]
   if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false${codex.model ? ` -m ${arg(codex.model)}` : ''}${codex.effort ? ` -c ${arg(`model_reasoning_effort=${codex.effort}`)}` : ''}`
-  return `${pre}claude --model ${arg(model)} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
+  return `${pre}claude --model ${arg(model)}${effort ? ` --effort ${arg(effort)}` : ''} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
 }
 const EXT = WIN ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : ['']
 export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).some((d) => d && EXT.some((x) => fs.existsSync(path.join(d, bin + x))))
@@ -130,7 +130,7 @@ export function workName(step, role, spec, given) {
 // 창 핸들은 영수증(없으면 worker-show)에서 남긴다: 작업자 세션을 리더로 적지 않고(session.mjs), 시험 잠금 훅이 이 핸들로 기록의 허락을 찾는다. 권한 옵션은 넘어가지 않는다.
 function agentStart(agent, role, p, wt) {
   if (!read(p.spec).includes('## 끝내기 (레일이 붙임)')) fs.appendFileSync(p.spec, '\n\n## 끝내기 (레일이 붙임)\n- 일을 마치면(실패여도) Orca 안내문에 적힌 `orca orchestration send --type worker_done ... --outcome succeeded|failed` 완료 보고를 한 번 보내고 차례를 끝낸다. 보내지 않으면 리더가 이 일을 닫지 못한다.\n')
-  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : codexOrcaArgs()), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
+  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...codexOrcaArgs(agent === 'claude' ? { model: workerModel(role), effort: workerEffort(role) } : codexModel()), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
   const [d, re] = [findIn(ws.json, 'dispatchId', /^ctx_/), /^\w+_[\w-]+$/]
   return { ws, term: findIn(ws.json, 'terminal', re) ?? (d ? findIn(orca(['orchestration', 'worker-show', '--dispatch', d, '--json'], 30_000).json, 'terminal', re) : null) }
 }
@@ -196,7 +196,7 @@ export function workerStart(steps, flags, usage) {
     if (MAKER_ROLES.includes(role) && !read(p.spec).includes('코드 지도를 먼저 읽'))
       fs.appendFileSync(p.spec, `\n\n## 코드 지도 (레일이 붙임)\n- \`CLAUDE.md\` 의 코드 지도를 먼저 읽는다. 지도와 다른 구조(새 폴더·모듈, 다른 자료 길)를 만들었거나, 잠긴 시험 때문에 옛 함수·옛 길을 지우지 못하고 남겼으면 worker_done 보고에 적는다.\n- 같은 일을 하는 길이 둘 이상이면(규칙 파일 \`.claude/rules\` 에 적혀 있다) 둘 다 확인한다.\n`)
     if (MAKER_ROLES.includes(role) && !read(p.spec).includes('## 시험 (레일이 붙임)'))
-      fs.appendFileSync(p.spec, `\n\n## 시험 (레일이 붙임)\n- 시험을 쓰기 전에 묻는다. 약속(장면·완료 기준)을 그대로 지킨 변경인데도 이 시험이 깨질 수 있는가? 그렇다면 약속보다 많이 못박은 것이니 덜어 낸다.\n- 정확한 값이나 형식까지 약속했다면 그대로 적는다. 다만 정답은 고칠 코드에서 베끼지 않고 기획서·손계산·상대가 준 예제에서 가져온다.\n- 이번에 막으려는 잘못을 이미 있는 시험이 잡으면 더 쓰지 않고, 놓치는 경우만 새로 쓴다.\n- 시험과 확인은 주인이 쓰는 컴퓨터 상태 — 키보드 포커스(창을 앞으로 올리기), 운영체제 대화창(키체인·권한·알림 허락), 주인 HOME 의 파일과 설정 — 를 바꾸지 않는다. 자료 자리는 임시 폴더(CLI·웹은 가짜 HOME 도 된다)로 넘기되, 데스크톱 앱은 HOME 을 바꿔 띄우지 않는다(키체인을 못 찾아 운영체제 창이 뜬 일이 있다). 사진을 찍으면 만드는 제품의 창이나 그 화면 영역만 찍는다.\n- 몇 분 넘게 걸리는 확인에 새 단계를 넣거나 실패한 것을 고칠 때는 틀린 한 가지만 다시 보는 가장 작은 조각을 떼어 돌린다(그 조각이 10분을 넘으면 사례 하나만 돌리는 길이나 모아 둔 결과로 판정만 다시 하는 길부터 만든다. 제품 코드가 바뀌었으면 결과는 새로 모은다). 전체는 그것이 통과한 뒤, 완료 기준에 있을 때만 한 번 돌린다. 10분 넘게 걸린 확인은 명령·대상 커밋·판정한 건수·걸린 분·로그 자리를 worker_done 보고에 적는다.\n`)
+      fs.appendFileSync(p.spec, `\n\n## 시험 (레일이 붙임)\n- 시험을 쓰기 전에 묻는다. 약속(장면·완료 기준)을 그대로 지킨 변경인데도 이 시험이 깨질 수 있는가? 그렇다면 약속보다 많이 못박은 것이니 덜어 낸다.\n- 정확한 값이나 형식까지 약속했다면 그대로 적는다. 다만 정답은 고칠 코드에서 베끼지 않고 기획서·손계산·상대가 준 예제에서 가져온다.\n- 이번에 막으려는 잘못을 이미 있는 시험이 잡으면 더 쓰지 않고, 놓치는 경우만 새로 쓴다.\n- 고치는 동안은 바뀐 부분의 시험만 돌리고, 전체는 끝에 한 번만 돌린다(빠른 전체 checkCommand 는 멈출 때 훅도 돌리니 고치는 중에 손으로 되풀이하지 않는다). 이미 통과한 시험을 되풀이하지 않고, 시키지 않은 성능 재기나 옛 판과 새 판 견주기를 하지 않는다. 시키지 않은 일은 하지 않고 보고에만 적는다. 다만 재현이 어려운 버그와 데이터 옮기기 같은 위험한 변경은 필요한 만큼 확인한다.\n- 시험과 확인은 주인이 쓰는 컴퓨터 상태 — 키보드 포커스(창을 앞으로 올리기), 운영체제 대화창(키체인·권한·알림 허락), 주인 HOME 의 파일과 설정 — 를 바꾸지 않는다. 자료 자리는 임시 폴더(CLI·웹은 가짜 HOME 도 된다)로 넘기되, 데스크톱 앱은 HOME 을 바꿔 띄우지 않는다(키체인을 못 찾아 운영체제 창이 뜬 일이 있다). 사진을 찍으면 만드는 제품의 창이나 그 화면 영역만 찍는다.\n- 몇 분 넘게 걸리는 확인에 새 단계를 넣거나 실패한 것을 고칠 때는 틀린 한 가지만 다시 보는 가장 작은 조각을 떼어 돌린다(그 조각이 10분을 넘으면 사례 하나만 돌리는 길이나 모아 둔 결과로 판정만 다시 하는 길부터 만든다. 제품 코드가 바뀌었으면 결과는 새로 모은다). 느린 전체는 그것이 통과한 뒤, 완료 기준에 있을 때만 끝에 한 번 돌린다. 10분 넘게 걸린 확인은 명령·대상 커밋·판정한 건수·걸린 분·로그 자리를 worker_done 보고에 적는다.\n`)
     const undo = () => wt && withLock(() => removeWorktree({ step: p.step, branch: wt.branch, path: wt.worktree }))
     const g = p.grant?.at ? p.grant : null
     if (p.grant?.refused) out(`[시험 고치기] ${p.step}: ${p.grant.refused}`)
@@ -212,7 +212,7 @@ export function workerStart(steps, flags, usage) {
     // 리더가 Orca 작업자면 창을 나누지 않고 처음부터 Orca 방식으로 띄운다(Orca 는 작업자의 --terminal 을 거절한다).
     let [term, via, ws, how, trust, newTab] = [null, 'worker start', null, '리더가 Orca 작업자라 처음부터 Orca 방식으로 띄움', null, false]
     if (!asWorker) {
-      const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission, codex: codexModel() })
+      const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), effort: workerEffort(role), permission, codex: codexModel() })
       // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
       const made = withLock(() => {
         const st = loadState()
