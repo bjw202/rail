@@ -152,7 +152,7 @@ export function sceneProblems(st, log = false) {
   return p
 }
 
-// 장면 리허설 기록: .rail/rehearsal/Mx/result.json 의 항목마다 통과/실패, 본 것 한 줄, 스크린샷 파일이 있어야 한다.
+// 장면 리허설 기록: .rail/rehearsal/Mx/result.json 의 항목마다 통과/실패, 본 것 한 줄, 증거 파일(shot: 사진이나 .txt·.log 글 파일)이 있어야 한다.
 export function cmdRehearsalRecord({ pos }) {
   const id = pos[0]
   const st = loadState()
@@ -172,7 +172,7 @@ export function cmdRehearsalRecord({ pos }) {
     if (!['pass', 'fail'].includes(it?.result)) problems.push(`${name}: result 는 pass 또는 fail 입니다`)
     if (typeof it?.saw !== 'string' || !it.saw.trim()) problems.push(`${name}: 본 것 한 줄(saw)이 없습니다`)
     const shot = typeof it?.shot === 'string' && it.shot.trim() ? path.resolve(dir, it.shot) : null
-    if (!shot || !shot.startsWith(dir + path.sep) || !fs.existsSync(shot)) problems.push(`${name}: 스크린샷(shot) 파일이 .rail/rehearsal/${id}/ 안에 없습니다`)
+    if (!shot || !shot.startsWith(dir + path.sep) || !fs.existsSync(shot)) problems.push(`${name}: 증거 파일(shot: 사진이나 .txt·.log 글 파일)이 .rail/rehearsal/${id}/ 안에 없습니다`)
   })
   if (problems.length) {
     appendLog('gate_blocked', st, { target: 'rehearsal-record', problems, back: st.stage })

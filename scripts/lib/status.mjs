@@ -70,7 +70,7 @@ export function startQ(rows, rm) {
 // 이미 있는 제품에 더할 때의 기획 차례. 모든 마일스톤을 닫은 뒤와, 다음 마일스톤 장면이 아직 자리표시일 때 함께 쓴다.
 const replanHint = (what) => `${what}: 기획서의 관련 장면·결정(다시 볼 조건)·깨진 가정·"## 나중에"·확인·리뷰 기록(.rail/check/*.json, .rail/review/*.json)의 nice 를 읽고, 그 기능이 닿는 지금 코드와 시험을 확인한다. 지금 되는 것과 바뀔 것을 짧게 보여 주고 같은 기획서를 지금 사실로 고친다(장면 채우기, 맨 위 네 줄·화면 다시 쓰기, 지도 줄, 바뀐 옛 결정은 "결정: 바뀜 (→ D-xx)"). 그 뒤 ${approveHint('PLAN.md', '이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)', '고친 줄을')}`
 export const SCENE_PREP = (m) =>
-  `점검표 .rail/rehearsal/${m}/checklist.md 를 쓰고(0번은 "지금 화면이 오늘 빌드인가". 완료 기준에 함께 쓰는 상태의 주인을 적은 두 기능이 있으면 둘을 이어 쓰는 장면 하나를 넣는다. 예: 맡겼다 돌려받고 끝낸 뒤 사람 것은 남는다) 명세 .orchestration/${m}-rehearsal-spec.md 로 worker start ${m}-rehearsal --agent claude --role rehearsal. 리허설 작업자는 항목마다 .rail/rehearsal/${m}/<번호>.png(제품 창이나 그 화면 영역만, 화면 전체 아님)와 result.json({"items":[{"id":"0","check":"<항목>","result":"pass|fail","saw":"<본 숫자 한 줄>","shot":"0.png"}]})을 쓰고 rehearsal-record ${m}`
+  `점검표 .rail/rehearsal/${m}/checklist.md 를 쓰고(0번은 "지금 화면이 오늘 빌드인가". 완료 기준에 함께 쓰는 상태의 주인을 적은 두 기능이 있으면 둘을 이어 쓰는 장면 하나를 넣는다. 예: 맡겼다 돌려받고 끝낸 뒤 사람 것은 남는다) 명세 .orchestration/${m}-rehearsal-spec.md 로 worker start ${m}-rehearsal --agent claude --role rehearsal. 리허설 작업자는 항목마다 .rail/rehearsal/${m}/<번호>.png(제품 창이나 그 화면 영역만, 화면 전체 아님. 화면이 없는 항목(명령의 결과 등)은 그 출력을 <번호>.txt 로 남기고 shot 에 그 파일 이름을 적는다)와 result.json({"items":[{"id":"0","check":"<항목>","result":"pass|fail","saw":"<본 숫자 한 줄>","shot":"0.png"}]})을 쓰고 rehearsal-record ${m}`
 
 // reopen 뒤 고칠 줄을 아직 시작하지 않았으면 그 까닭(스스로 고치기면 리허설 실패 항목), 아니면 null.
 const reopened = (st) => {
@@ -176,7 +176,7 @@ export function describe(st) {
     else if (!sc && rh && pendingClose(st, rm).ok)
       next = `장면 판정 대기로 닫기 — ${pendingClose(st, rm).why}. ${beforeClose(rm, m, st)}advance close 로 ${m} 를 판정 대기 목록에 올리고(판정으로 고친 시험 목록도 함께) 다음 마일스톤으로 넘어간다(사람 판정은 돌아왔을 때 scene ${m} --result pass|fail --note "<본 것>")`
     else if (!sc && rh)
-      next = `리허설 결과(${shotCount(m)}, 통과 ${rh.pass}/${rh.total}${rh.failed.length ? `, 실패 ${rh.failed.map((f) => f.id).join(', ')} 먼저` : ''})를 사람에게 보여 주고 장면 질문하기 (ask --scene). 실패 항목과 스크린샷을 먼저, 통과 항목은 본 숫자와 경로를 한 줄씩. 출력된 질문을 그대로 보이고 턴을 끝내기`
+      next = `리허설 결과(${shotCount(m)}, 통과 ${rh.pass}/${rh.total}${rh.failed.length ? `, 실패 ${rh.failed.map((f) => f.id).join(', ')} 먼저` : ''})를 사람에게 보여 주고 장면 질문하기 (ask --scene). 실패 항목과 증거 파일(사진·글)을 먼저, 통과 항목은 본 숫자와 경로를 한 줄씩. 출력된 질문을 그대로 보이고 턴을 끝내기`
     else if (!sc) next = '장면 점검표 띄우고 사람이 직접 해 보게 하기'
     else if (sc.result !== 'pass')
       next = `장면 확인이 실패로 기록됐습니다. ${accepted(st) ? `주인 결정 답 "${accepted(st).text}" — 고치지 않기로 했으면 기획서 결정 줄을 적고 같은 리허설로 장면 질문을 다시 한다(ask --scene, 질문에 고치지 않기로 한 것이 실림). 고치기로 했으면` : '고칠지 정하지 않았으면 고칠 안과 "그대로 두기"를 ask "D-xx: …" --kind decide 로 묻는다. 고치기로 했으면'} 고칠 step 을 더하고 다시 확인합니다 (reopen). 새 줄의 상태 칸은 비우고, 새로 정할 것이 생기면 기획서 결정과 시험에 줄을 더하고 계획 밖 결정으로 센다`

@@ -105,7 +105,7 @@ describe('장면 리허설 관문', () => {
     const bad = rail(root, 'rehearsal-record', 'M0')
     assert.equal(bad.code, 1)
     assert.match(bad.err, /본 것 한 줄/)
-    assert.match(bad.err, /스크린샷/)
+    assert.match(bad.err, /증거 파일/)
     rehearse(root, 'M0', ITEMS)
     // 수는 항목 수가 아니라 폴더의 파일 종류별 그대로다. 사진과 같은 번호의 글(0.png 옆 0.txt)도 글로 센다.
     put(root, '.rail/rehearsal/M0/0.txt', '0.png 설명')
