@@ -116,7 +116,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | 아직 일하는 작업자 창 닫기(Orca 가 끝났다고 하기 전에는 닫지 않음, `--force` 만 예외) | `worker done` | `workers.mjs:workerDone` (`orca.mjs:isSettled`) |
 | 시험 고치기 허락(`RAIL_ALLOW_TEST_EDIT=<허락에 든 시험 파일, 쉼표로 가름>`, 훅이 그 파일만 통과시킴)은 사람이 허락한 답(값이 허락인 답. 허락은 질문에 적힌 시험 파일에 붙고, 질문이 그 step 을 적었으면 그 몫의 파일(여러 step 을 묶은 질문이면 그 step 뒤의 파일만, 파일이 없으면 허락 안 함), 아니면 작업자 지시서·표 줄에 적힌 파일만 붙음. 그래서 `…-fix2` 처럼 이름을 바꿔 다시 띄워도 따라감. 그 파일을 든 작업자가 열려 있으면 다른 작업자에 안 붙고, ok 로 끝나면 다 씀. `.rail/check/` 재현은 빠짐), 고침 작업자(`<step>-fix`)라면 확인 기록의 must 가 이번 마일스톤에 처음 생긴 시험 파일(git 에 처음 들어간 때가 마일스톤 시작 뒤이거나 아직 커밋 전)을 가리킬 때(사람에게 묻지 않음, 명세에 그 파일을 붙임), 판정 작업자의 stale 판정이 있을 때 그 step 의 다음 작업자 하나에만 붙음. Orca 방식 작업자는 환경 변수 대신 훅이 자기 창의 `worker_start` 기록(`test_files`)을 읽음(`hooks/lib.mjs:grantedTests`). 한 마일스톤에 시험 파일 5개를 넘으면 판정으로는 허락하지 않음 | `worker start` | `workers.mjs:testEditGrant`, `scripts/lib/stale.mjs:staleGrant` |
 | 장면 질문과 장면 기록 앞: 마지막 step 뒤에 돈 `verify` 가 모두 통과, 리허설 기록이 있음 | `ask --scene`, `scene`, 장면 `answer` | `scripts/lib/scene.mjs:sceneProblems`, `scripts/lib/verify.mjs:verifyStatus` |
-| 리허설 기록의 꼴: 항목마다 pass/fail, 본 것 한 줄, 폴더 안 스크린샷 파일 | `rehearsal-record` | `scene.mjs:cmdRehearsalRecord` |
+| 리허설 기록의 꼴: 항목마다 pass/fail, 본 것 한 줄, 폴더 안 증거 파일(사진이나 글) | `rehearsal-record` | `scene.mjs:cmdRehearsalRecord` |
 | 장면 답에 판정이 있어야, "됨"이면 본 것도 있어야 기록(없으면 다시 묻기). 장면 질문이 열려 있으면 `scene` 거절, 판정은 마일스톤마다 한 줄 | 장면 `answer`, `scene` | `scene.mjs:answerScene`, `parseSceneAnswer`, `bareSeen`, `cmdScene`, `recordScene` |
 | 마일스톤 닫기: 표 검사 통과와 모든 step ✅(끝난 줄 상태 칸에 "못 돌림·미실행·건너뜀" 표시가 남았으면 그 step 과 그 표시가 든 질문에 허락 답이 있어야 함), 사람 장면 판정 "pass"(또는 아래 판정 대기 조건), 판정으로 고친 시험 목록을 보인 질문의 "됨", 안 합쳐진 worktree 없음, `CLAUDE.md`·살아 있는 세 줄이 크기 한도 안(`--size-ok "<까닭>"` 이면 경고) | `advance close` | `gates.mjs:closeNeeds`, `scripts/lib/plan.mjs:stepsDoneProblems`, `docs.mjs:sizeOver` |
 | 판정 대기로 닫기: 자율 모드, 리허설 모두 통과, 깨진 앞 장면 없음, 다음 마일스톤이 미리 승인됨 | `advance close` | `scripts/lib/queue.mjs:pendingClose` |
@@ -346,7 +346,7 @@ step 표의 "기다리는 step" 칸이 비면 표에서 앞선 step 을 모두 �
 | `.rail/check/<step>.json`, `.rail/check/<step>/` | 확인 결과와 재현 시험(커밋되면 폴더 안 파일 전부를 시험 잠금이 막음) | 확인 작업자 |
 | `.rail/check/RETIRED.md`, `<재현>.retired` | 물린 재현 기록과 물린 파일(재현을 돌리는 꼴에 들지 않음) | `retire` |
 | `.rail/stale/<step>.json` | 낡은 시험 판정 | 판정 작업자 |
-| `.rail/rehearsal/Mx/` | 점검표, 스크린샷, `result.json` | 리더, 리허설 작업자 |
+| `.rail/rehearsal/Mx/` | 점검표, 증거 파일(사진이나 글), `result.json` | 리더, 리허설 작업자 |
 | `.rail/proto/D-xx/<변주>/`, `compare.html` | 시제품 지시서·결과·비교 페이지(git 에 넣지 않음) | `proto.mjs`, 시제품 작업자 |
 | `.rail/view/plan.html`, `.rail/view/D-xx.html` | 기획서 HTML 보기와 화면 결정 playground(보기용, git 에 넣지 않음. 원본은 기획서) | 리더 |
 | `.rail/reference/Mx/` | 고른 시제품 화면(기준 화면, git 에 넣음) | `proto.mjs:protoPick` |
